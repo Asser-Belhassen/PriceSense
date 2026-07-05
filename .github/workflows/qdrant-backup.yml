@@ -44,7 +44,7 @@ jobs:
       #     SOURCE_DIR: backups
 
       - name: Upload as workflow artifact (fallback)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: qdrant-snapshots-${{ github.run_id }}
           path: backups/
