@@ -1,0 +1,210 @@
+{
+  "model": "text_tfidf_lr",
+  "fit_seconds": 3.54,
+  "vocab_size": 50000,
+  "train": {
+    "model": "train",
+    "accuracy": 0.9704687431741733,
+    "precision": 0.9974311926605505,
+    "recall": 0.9655417406749556,
+    "f1": 0.9812274368231046,
+    "roc_auc": 0.9962218410020646,
+    "pr_auc": 0.9990723541176444
+  },
+  "val": {
+    "model": "val",
+    "accuracy": 0.9232494139231475,
+    "precision": 0.9706546275395034,
+    "recall": 0.9321601632236675,
+    "f1": 0.951018018604046,
+    "roc_auc": 0.9680556467635497,
+    "pr_auc": 0.9908977807765524
+  },
+  "test": {
+    "model": "test",
+    "accuracy": 0.9237590459688105,
+    "precision": 0.9699258081611023,
+    "recall": 0.9335628666156592,
+    "f1": 0.9513970110461338,
+    "roc_auc": 0.9679437361738936,
+    "pr_auc": 0.9909598135861151
+  },
+  "confusion_matrix_test": [
+    [
+      1742,
+      227
+    ],
+    [
+      521,
+      7321
+    ]
+  ],
+  "classification_report_test": "              precision    recall  f1-score   support\n\n           0      0.770     0.885     0.823      1969\n           1      0.970     0.934     0.951      7842\n\n    accuracy                          0.924      9811\n   macro avg      0.870     0.909     0.887      9811\nweighted avg      0.930     0.924     0.926      9811\n",
+  "interpretability": {
+    "top_positive_words": [
+      {
+        "word": "great",
+        "coef": 16.737537283934643
+      },
+      {
+        "word": "perfect",
+        "coef": 11.779867890507369
+      },
+      {
+        "word": "excellent",
+        "coef": 9.789762839996543
+      },
+      {
+        "word": "love",
+        "coef": 9.580695058671436
+      },
+      {
+        "word": "perfectly",
+        "coef": 7.955756295025491
+      },
+      {
+        "word": "five stars",
+        "coef": 7.485563247554352
+      },
+      {
+        "word": "five",
+        "coef": 7.459720443318517
+      },
+      {
+        "word": "four stars",
+        "coef": 7.401831008331859
+      },
+      {
+        "word": "amazing",
+        "coef": 7.28753398705365
+      },
+      {
+        "word": "good",
+        "coef": 6.827368423868694
+      },
+      {
+        "word": "nice",
+        "coef": 6.483388447832036
+      },
+      {
+        "word": "best",
+        "coef": 6.461018978309622
+      },
+      {
+        "word": "easy",
+        "coef": 6.1071755862430255
+      },
+      {
+        "word": "awesome",
+        "coef": 6.063318511245095
+      },
+      {
+        "word": "happy",
+        "coef": 6.049696770767781
+      },
+      {
+        "word": "well",
+        "coef": 5.913584303850535
+      },
+      {
+        "word": "love it",
+        "coef": 5.813849186061398
+      },
+      {
+        "word": "works",
+        "coef": 5.621347574555914
+      },
+      {
+        "word": "fantastic",
+        "coef": 5.5310293269918
+      },
+      {
+        "word": "not bad",
+        "coef": 5.4700550307234
+      }
+    ],
+    "top_negative_words": [
+      {
+        "word": "not",
+        "coef": -14.602271431704798
+      },
+      {
+        "word": "three stars",
+        "coef": -11.022033405495325
+      },
+      {
+        "word": "two stars",
+        "coef": -8.554009953681781
+      },
+      {
+        "word": "poor",
+        "coef": -8.26398169906663
+      },
+      {
+        "word": "disappointed",
+        "coef": -7.91721500402825
+      },
+      {
+        "word": "doesn",
+        "coef": -7.572996414834285
+      },
+      {
+        "word": "slow",
+        "coef": -7.547549611039317
+      },
+      {
+        "word": "broke",
+        "coef": -6.924776013690099
+      },
+      {
+        "word": "returning",
+        "coef": -6.600806347649837
+      },
+      {
+        "word": "horrible",
+        "coef": -6.590253901263865
+      },
+      {
+        "word": "don",
+        "coef": -6.388760398651919
+      },
+      {
+        "word": "three",
+        "coef": -6.386372824300853
+      },
+      {
+        "word": "terrible",
+        "coef": -6.379219778910944
+      },
+      {
+        "word": "not worth",
+        "coef": -6.057647657027601
+      },
+      {
+        "word": "but",
+        "coef": -5.871577493426824
+      },
+      {
+        "word": "tried",
+        "coef": -5.869495920593908
+      },
+      {
+        "word": "useless",
+        "coef": -5.866169429340596
+      },
+      {
+        "word": "not great",
+        "coef": -5.815540393260768
+      },
+      {
+        "word": "one star",
+        "coef": -5.7581158565932595
+      },
+      {
+        "word": "doesn work",
+        "coef": -5.662991175138599
+      }
+    ]
+  },
+  "artifact": "data\\models\\text_tfidf_lr.joblib"
+}

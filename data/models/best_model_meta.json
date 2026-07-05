@@ -1,0 +1,18 @@
+{
+  "winner_model": "distilbert_fine_tuned",
+  "winner_artifact": "data/models/distilbert_finetuned",
+  "metrics": {
+    "f1": 0.9528,
+    "roc_auc": 0.9771,
+    "pr_auc": 0.9934,
+    "accuracy": 0.9268
+  },
+  "notes": "Fine-tuned on 10K balanced × 3 epochs, RTX 5060, batch 32, fp16. Beats text_tfidf_lr by 0.14 F1 points. See data/models/FINAL_REPORT.md.",
+  "training": {
+    "device": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "epochs": 3,
+    "batch_size": 32,
+    "fit_seconds": 138
+  },
+  "fallback_joblib": "data/models/text_tfidf_lr.joblib"
+}

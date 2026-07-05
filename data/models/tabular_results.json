@@ -1,0 +1,122 @@
+[
+  {
+    "model": "logreg",
+    "fit_seconds": 0.46,
+    "train": {
+      "accuracy": 0.7256126862085536,
+      "precision": 0.9151781086964033,
+      "recall": 0.7238147287880858,
+      "f1": 0.8083249412554548,
+      "roc_auc": 0.8052531651226694,
+      "pr_auc": 0.9377602691504732
+    },
+    "val": {
+      "accuracy": 0.7223524615227805,
+      "precision": 0.9131417500807233,
+      "recall": 0.7212445804641673,
+      "f1": 0.8059276147050441,
+      "roc_auc": 0.7917101712607648,
+      "pr_auc": 0.9311367932245239
+    },
+    "test": {
+      "accuracy": 0.7207216389766589,
+      "precision": 0.9115843820587286,
+      "recall": 0.7204794695230808,
+      "f1": 0.8048433048433048,
+      "roc_auc": 0.7848790918766513,
+      "pr_auc": 0.9285821950289672
+    },
+    "confusion_matrix_test": [
+      [
+        1421,
+        548
+      ],
+      [
+        2192,
+        5650
+      ]
+    ],
+    "classification_report_test": "              precision    recall  f1-score   support\n\n           0      0.393     0.722     0.509      1969\n           1      0.912     0.720     0.805      7842\n\n    accuracy                          0.721      9811\n   macro avg      0.652     0.721     0.657      9811\nweighted avg      0.808     0.721     0.745      9811\n",
+    "artifact": "data\\models\\tabular_logreg.joblib"
+  },
+  {
+    "model": "random_forest",
+    "fit_seconds": 5.52,
+    "train": {
+      "accuracy": 0.8626971298763706,
+      "precision": 0.9576048555122747,
+      "recall": 0.8665937969667987,
+      "f1": 0.9098290107872389,
+      "roc_auc": 0.9448613722025008,
+      "pr_auc": 0.9856448710086245
+    },
+    "val": {
+      "accuracy": 0.7804505147283661,
+      "precision": 0.9,
+      "recall": 0.8159908186687069,
+      "f1": 0.8559390048154093,
+      "roc_auc": 0.8120127469270246,
+      "pr_auc": 0.9400331711380531
+    },
+    "test": {
+      "accuracy": 0.7714809907246968,
+      "precision": 0.8930376193149916,
+      "recall": 0.8112726345320072,
+      "f1": 0.8501937725511158,
+      "roc_auc": 0.7999504303441418,
+      "pr_auc": 0.937371759955568
+    },
+    "confusion_matrix_test": [
+      [
+        1207,
+        762
+      ],
+      [
+        1480,
+        6362
+      ]
+    ],
+    "classification_report_test": "              precision    recall  f1-score   support\n\n           0      0.449     0.613     0.518      1969\n           1      0.893     0.811     0.850      7842\n\n    accuracy                          0.771      9811\n   macro avg      0.671     0.712     0.684      9811\nweighted avg      0.804     0.771     0.784      9811\n",
+    "artifact": "data\\models\\tabular_random_forest.joblib"
+  },
+  {
+    "model": "hgb",
+    "fit_seconds": 7.45,
+    "train": {
+      "accuracy": 0.8391289152942204,
+      "precision": 0.854028390097379,
+      "recall": 0.9634103019538188,
+      "f1": 0.9054277899765014,
+      "roc_auc": 0.8431577301566384,
+      "pr_auc": 0.9514530136382665
+    },
+    "val": {
+      "accuracy": 0.8305983080216084,
+      "precision": 0.8508174386920981,
+      "recall": 0.9556235654169855,
+      "f1": 0.9001801801801802,
+      "roc_auc": 0.8171101836175589,
+      "pr_auc": 0.9423974856512367
+    },
+    "test": {
+      "accuracy": 0.8240750178371216,
+      "precision": 0.8453026196928636,
+      "recall": 0.9546034174955369,
+      "f1": 0.896634327464367,
+      "roc_auc": 0.8057297250457842,
+      "pr_auc": 0.9391915260818148
+    },
+    "confusion_matrix_test": [
+      [
+        599,
+        1370
+      ],
+      [
+        356,
+        7486
+      ]
+    ],
+    "classification_report_test": "              precision    recall  f1-score   support\n\n           0      0.627     0.304     0.410      1969\n           1      0.845     0.955     0.897      7842\n\n    accuracy                          0.824      9811\n   macro avg      0.736     0.629     0.653      9811\nweighted avg      0.802     0.824     0.799      9811\n",
+    "artifact": "data\\models\\tabular_hgb.joblib"
+  }
+]

@@ -1,0 +1,33 @@
+[
+  {
+    "model": "multinomial",
+    "fit_seconds": 2.7,
+    "accuracy": 0.7397769516728625,
+    "mae": 0.37174721189591076,
+    "qwk": 0.7783681469854127
+  },
+  {
+    "model": "ordinal",
+    "fit_seconds": 1.15,
+    "accuracy": 0.7719950433705081,
+    "mae": 0.37133415943824866,
+    "qwk": 0.7696280896088297
+  },
+  {
+    "model": "regression",
+    "fit_seconds": 0.88,
+    "accuracy": 0.5976869062370921,
+    "mae": 0.483271375464684,
+    "qwk": 0.7259494576372203
+  },
+  {
+    "accuracy": 0.6999286515136072,
+    "mae": 0.36489654469473043,
+    "qwk": 0.8373580028931046,
+    "model": "distilbert_multiclass",
+    "train_rows": 10000,
+    "epochs": 3,
+    "fit_seconds": 224.6,
+    "device": "NVIDIA GeForce RTX 5060 Laptop GPU"
+  }
+]

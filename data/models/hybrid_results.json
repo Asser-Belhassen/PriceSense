@@ -1,0 +1,43 @@
+{
+  "model": "hybrid_tfidf_tabular_lr",
+  "fit_seconds": 7.08,
+  "train": {
+    "split": "train",
+    "accuracy": 0.9713424489974226,
+    "precision": 0.9978552278820375,
+    "recall": 0.9662248941112174,
+    "f1": 0.9817853672081077,
+    "roc_auc": 0.9965633374104413,
+    "pr_auc": 0.999168833608298
+  },
+  "val": {
+    "split": "val",
+    "accuracy": 0.9209051065130975,
+    "precision": 0.9696889125232651,
+    "recall": 0.9301198673807702,
+    "f1": 0.9494923197084093,
+    "roc_auc": 0.9666960431964513,
+    "pr_auc": 0.9905442926442731
+  },
+  "test": {
+    "split": "test",
+    "accuracy": 0.919987768830904,
+    "precision": 0.9675367695773155,
+    "recall": 0.9311400153022188,
+    "f1": 0.9489895379816752,
+    "roc_auc": 0.9664481301540881,
+    "pr_auc": 0.9903696525527148
+  },
+  "confusion_matrix_test": [
+    [
+      1724,
+      245
+    ],
+    [
+      540,
+      7302
+    ]
+  ],
+  "classification_report_test": "              precision    recall  f1-score   support\n\n           0      0.761     0.876     0.815      1969\n           1      0.968     0.931     0.949      7842\n\n    accuracy                          0.920      9811\n   macro avg      0.865     0.903     0.882      9811\nweighted avg      0.926     0.920     0.922      9811\n",
+  "artifact": "data\\models\\hybrid_model.joblib"
+}

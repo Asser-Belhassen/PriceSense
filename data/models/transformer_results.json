@@ -1,0 +1,45 @@
+[
+  {
+    "accuracy": 0.8541924824452706,
+    "precision": 0.9612268518518519,
+    "recall": 0.8531073446327684,
+    "f1": 0.9039455782312925,
+    "roc_auc": 0.9293660700547636,
+    "pr_auc": 0.9779586904125706,
+    "model": "distilbert_sst2_zero_shot",
+    "elapsed_seconds": 488.4
+  },
+  {
+    "accuracy": 0.92569564774233,
+    "precision": 0.9806730639275578,
+    "recall": 0.9252741647538893,
+    "f1": 0.9521684928810445,
+    "roc_auc": 0.97348243606039,
+    "pr_auc": 0.9921898708783896,
+    "model": "distilbert_lora",
+    "train_rows": 10000,
+    "epochs": 3,
+    "fit_seconds": 113.8,
+    "trainable_params": 887042,
+    "total_params": 67842052,
+    "trainable_pct": 1.31,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "device": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "wall_seconds": 146.0
+  },
+  {
+    "accuracy": 0.9268168382427887,
+    "precision": 0.9823943661971831,
+    "recall": 0.9250191277735271,
+    "f1": 0.9528438197819519,
+    "roc_auc": 0.9771471192931915,
+    "pr_auc": 0.9933575178452727,
+    "model": "distilbert_fine_tuned",
+    "train_rows": 10000,
+    "epochs": 3,
+    "fit_seconds": 138.3,
+    "wall_seconds": 158.9,
+    "train_dataset_size": 45782
+  }
+]

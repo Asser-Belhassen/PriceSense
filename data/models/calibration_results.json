@@ -1,0 +1,19 @@
+{
+  "base_model": "text_tfidf_lr",
+  "chosen_method": "sigmoid",
+  "results": {
+    "raw": {
+      "brier": 0.067993459287653,
+      "ece": 0.06821233086495009
+    },
+    "sigmoid": {
+      "brier": 0.059418896005659486,
+      "ece": 0.010259371389276167
+    },
+    "isotonic": {
+      "brier": 0.05970053149480209,
+      "ece": 0.01576254443008261
+    }
+  },
+  "artifact": "data/models/text_tfidf_lr_calibrated.joblib"
+}
