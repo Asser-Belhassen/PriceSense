@@ -35,4 +35,4 @@ numpy==1.26.3
 # Development
 pytest==7.4.4
 pytest-asyncio==0.23.3
-httpx==0.26.0  # For testing async endpoints
+httpx==0.28.1  # For testing async endpoints
