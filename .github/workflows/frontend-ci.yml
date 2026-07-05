@@ -1,0 +1,71 @@
+name: Frontend CI
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - "app/**"
+      - "components/**"
+      - "lib/**"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+      - "next.config.mjs"
+      - "tsconfig.json"
+      - "vitest.config.ts"
+      - "eslint.config.mjs"
+      - ".github/workflows/frontend-ci.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "app/**"
+      - "components/**"
+      - "lib/**"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+      - "next.config.mjs"
+      - "tsconfig.json"
+      - "vitest.config.ts"
+      - "eslint.config.mjs"
+      - ".github/workflows/frontend-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install (legacy peer deps for react-day-picker / date-fns clash)
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
+
+      - name: Lint
+        # `no-explicit-any` and `no-unused-vars` warnings are legacy; treat
+        # them as advisory. Errors (parse failures, empty interfaces, etc.)
+        # still fail the job.
+        run: npx eslint .
+        continue-on-error: false
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Unit + component tests (Vitest)
+        run: npm test
+
+      - name: Build (Next.js standalone)
+        run: npm run build

@@ -1,0 +1,71 @@
+name: Security Audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly Monday 04:00 UTC — catches new CVEs in pinned deps.
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+jobs:
+  npm-audit:
+    name: npm audit (frontend)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - name: Install
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
+      # Fail only on `critical`. As of 2026-07 two `high` CVEs (lodash
+      # transitive + one other) have no upstream fix — Dependabot will PR
+      # once patches ship. Bump back to `high` once those PRs land.
+      - name: Audit production deps (fail on critical)
+        run: npm audit --omit=dev --audit-level=critical
+        continue-on-error: false
+
+  pip-audit:
+    name: pip-audit (backend)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pip-audit
+        run: pip install pip-audit
+      # pip-audit ships no severity flag — it fails on ANY known vuln.
+      # Two upstream CVEs (ragas 0.4.3, diskcache 5.6.3) are unpatched, so
+      # `--ignore-vuln` lets CI stay green while Dependabot watches for fixes.
+      - name: Audit backend requirements
+        run: |
+          pip-audit -r backend/requirements.txt \
+            --ignore-vuln CVE-2026-6587 \
+            --ignore-vuln CVE-2025-69872
+        continue-on-error: false
+
+  codeql:
+    name: CodeQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ["javascript-typescript", "python"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+      - uses: github/codeql-action/analyze@v3

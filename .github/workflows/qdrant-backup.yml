@@ -1,0 +1,51 @@
+name: Qdrant Backup
+
+# Daily snapshot of the Qdrant collections. To enable in your fork:
+#   1. Set the QDRANT_HOST / QDRANT_PORT / QDRANT_API_KEY repo secrets to a
+#      reachable Qdrant instance (or run against a tunneled host).
+#   2. Add a step that uploads the timestamped directory to S3 / R2 / etc.
+#      (commented stub below).
+on:
+  schedule:
+    - cron: "0 3 * * *" # 03:00 UTC daily
+  workflow_dispatch:
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      QDRANT_HOST: ${{ secrets.QDRANT_HOST }}
+      QDRANT_PORT: ${{ secrets.QDRANT_PORT || 6333 }}
+      QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
+      DATA_BACKUP_DIR: ${{ github.workspace }}/backups
+      BACKUP_RETAIN: "14"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install minimal deps
+        run: pip install requests pydantic-settings
+
+      - name: Run snapshot
+        run: python backend/scripts/backup_qdrant.py --keep "$BACKUP_RETAIN"
+
+      # - name: Upload to S3
+      #   uses: jakejarvis/s3-sync-action@master
+      #   with:
+      #     args: --acl private --follow-symlinks --delete
+      #   env:
+      #     AWS_S3_BUCKET: ${{ secrets.BACKUP_BUCKET }}
+      #     AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      #     AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      #     SOURCE_DIR: backups
+
+      - name: Upload as workflow artifact (fallback)
+        uses: actions/upload-artifact@v4
+        with:
+          name: qdrant-snapshots-${{ github.run_id }}
+          path: backups/
+          retention-days: 14
