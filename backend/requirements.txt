@@ -27,7 +27,7 @@ redis>=5.0.0
 # Data Processing
 numpy>=1.24.0
 pandas>=2.1.0
-scikit-learn>=1.8.0   # pinned: joblib artifacts trained with 1.8; 1.7 errors at predict_proba time
+scikit-learn>=1.9.0   # pinned: joblib artifacts trained with 1.8; 1.7 errors at predict_proba time
 
 # RAG & Evaluation
 ragas>=0.1.0
