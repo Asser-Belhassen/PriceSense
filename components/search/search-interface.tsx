@@ -136,7 +136,7 @@ export function SearchInterface() {
 
       setResults(results)
       if (query.trim()) {
-        addSearch(query.trim())
+        addSearch({ query: query.trim(), timestamp: Date.now() })
       }
       router.push("/results")
     } catch (err) {
@@ -146,9 +146,9 @@ export function SearchInterface() {
         setError("Please sign in to search with your profile.")
         setAuthDialogOpen(true)
       } else if (err instanceof APIError) {
-        if (err.status === 429) {
+        if (err.statusCode === 429) {
           setError("Too many requests. Please wait a moment and try again.")
-        } else if (err.status >= 500) {
+        } else if (err.statusCode >= 500) {
           setError("Our servers are having issues. Please try again in a few minutes.")
         } else {
           setError(err.message)
@@ -377,12 +377,12 @@ export function SearchInterface() {
             <div className="flex flex-wrap gap-2">
               {searches.map((search) => (
                 <button
-                  key={search}
-                  onClick={() => handleRecentSearch(search)}
+                  key={search.query}
+                  onClick={() => handleRecentSearch(search.query)}
                   className="rounded-full border border-border bg-card px-4 py-1.5 text-sm transition-colors hover:bg-muted hover:border-muted-foreground"
                   disabled={isLoading}
                 >
-                  {search}
+                  {search.query}
                 </button>
               ))}
             </div>

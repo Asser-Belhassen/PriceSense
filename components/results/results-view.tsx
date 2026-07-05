@@ -59,7 +59,7 @@ export function ResultsView() {
 
   const affordableCount =
     results?.recommendations.filter(
-      (r) => r.affordability.can_afford_cash || r.affordability.can_afford_financing
+      (r: Recommendation) => r.affordability.can_afford_cash || r.affordability.can_afford_financing
     ).length || 0
 
   const getComplexityBadge = (level: string) => {
@@ -195,7 +195,7 @@ export function ResultsView() {
             <div className="hidden sm:flex items-center gap-2">
               <Bot className="h-4 w-4 text-muted-foreground" />
               <div className="flex gap-1">
-                {results.metadata.agents_used.map((agent) => (
+                {results.metadata.agents_used.map((agent: string) => (
                   <Badge key={agent} variant="secondary" className="text-xs">
                     {agent}
                   </Badge>

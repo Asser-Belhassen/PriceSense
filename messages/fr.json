@@ -1,0 +1,54 @@
+{
+  "common": {
+    "appName": "FinCommerce Engine",
+    "loading": "Chargement…",
+    "tryAgain": "Réessayer",
+    "backToHome": "Retour à l'accueil",
+    "notFoundCode": "404",
+    "notFoundTitle": "Page introuvable",
+    "notFoundBody": "La page recherchée n'existe pas ou a été déplacée.",
+    "somethingWentWrong": "Une erreur est survenue.",
+    "unexpectedError": "Une erreur inattendue s'est produite."
+  },
+  "nav": {
+    "home": "Accueil",
+    "search": "Recherche",
+    "results": "Résultats",
+    "dashboard": "Tableau de bord",
+    "profile": "Profil",
+    "about": "À propos"
+  },
+  "auth": {
+    "login": "Se connecter",
+    "logout": "Se déconnecter",
+    "register": "S'inscrire",
+    "email": "Email",
+    "password": "Mot de passe",
+    "name": "Nom complet",
+    "submit": "Continuer",
+    "invalidCredentials": "Email ou mot de passe invalide.",
+    "rateLimited": "Trop de tentatives — veuillez patienter."
+  },
+  "search": {
+    "placeholder": "Que recherchez-vous ?",
+    "submit": "Rechercher",
+    "resultsCount": "{count, plural, one {# résultat} other {# résultats}}"
+  },
+  "results": {
+    "affordableLabel": "Abordable",
+    "financingLabel": "Financement",
+    "unaffordableLabel": "Hors budget actuel",
+    "ranking": "Classé n°{rank}",
+    "explanationHeader": "Pourquoi ce choix"
+  },
+  "affordability": {
+    "cash": "Abordable (Cash)",
+    "financing": "Abordable (Financement)",
+    "monthlyPayment": "{months} mois à {amount} $/mois",
+    "unaffordable": "Au-dessus de votre limite de dépense"
+  },
+  "errors": {
+    "network": "Impossible de joindre le serveur. Vérifiez votre connexion.",
+    "validation": "Certains champs nécessitent votre attention."
+  }
+}

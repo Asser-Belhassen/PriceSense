@@ -19,7 +19,7 @@ import {
   Package,
 } from "lucide-react"
 import { useProfileStore } from "@/lib/store"
-import { api } from "@/lib/api"
+import { interactionApi } from "@/lib/api"
 import type { Recommendation } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -40,7 +40,7 @@ export function ProductCard({ recommendation, rank, onClick }: ProductCardProps)
     if (!profile) return
 
     try {
-      await api.trackInteraction({
+      await interactionApi.track({
         user_id: profile.user_id,
         product_id: product.product_id,
         action,

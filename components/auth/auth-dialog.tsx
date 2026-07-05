@@ -34,7 +34,7 @@ export function AuthDialog({
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const { setAuth } = useAuthStore()
+  const { setUser } = useAuthStore()
   const { clearProfile } = useProfileStore()
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -45,10 +45,10 @@ export function AuthDialog({
     try {
       if (mode === "login") {
         const response = await authApi.login({ email, password })
-        setAuth(response.user)
+        setUser(response.user)
       } else {
         const response = await authApi.register({ email, password, name })
-        setAuth(response.user)
+        setUser(response.user)
         clearProfile() // Clear any existing profile for new user
       }
       onOpenChange(false)
@@ -57,9 +57,9 @@ export function AuthDialog({
       if (err instanceof NetworkError) {
         setError("Unable to connect. Please check your internet connection.")
       } else if (err instanceof APIError) {
-        if (err.status === 401) {
+        if (err.statusCode === 401) {
           setError("Invalid email or password.")
-        } else if (err.status === 409) {
+        } else if (err.statusCode === 409) {
           setError("An account with this email already exists.")
         } else {
           setError(err.message)

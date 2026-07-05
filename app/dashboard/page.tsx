@@ -55,7 +55,7 @@ export default function DashboardPage() {
       } catch (err) {
         if (err instanceof NetworkError) {
           setError({ type: "network" })
-        } else if (err instanceof APIError && err.status >= 500) {
+        } else if (err instanceof APIError && err.statusCode >= 500) {
           setError({ type: "server" })
         } else {
           // Use cached/local data if available, show warning
@@ -467,7 +467,7 @@ export default function DashboardPage() {
                         className="flex items-center gap-3 rounded-lg border border-border p-3 text-left transition-colors hover:bg-muted/50"
                       >
                         <Search className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm truncate">{search}</span>
+                        <span className="text-sm truncate">{search.query}</span>
                       </button>
                     ))}
                   </div>

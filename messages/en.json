@@ -1,0 +1,54 @@
+{
+  "common": {
+    "appName": "FinCommerce Engine",
+    "loading": "Loading…",
+    "tryAgain": "Try again",
+    "backToHome": "Back to home",
+    "notFoundCode": "404",
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "The page you were looking for doesn't exist or has moved.",
+    "somethingWentWrong": "Something went wrong.",
+    "unexpectedError": "An unexpected error occurred."
+  },
+  "nav": {
+    "home": "Home",
+    "search": "Search",
+    "results": "Results",
+    "dashboard": "Dashboard",
+    "profile": "Profile",
+    "about": "About"
+  },
+  "auth": {
+    "login": "Log in",
+    "logout": "Log out",
+    "register": "Sign up",
+    "email": "Email",
+    "password": "Password",
+    "name": "Full name",
+    "submit": "Continue",
+    "invalidCredentials": "Invalid email or password.",
+    "rateLimited": "Too many attempts — please wait a moment."
+  },
+  "search": {
+    "placeholder": "What are you looking for?",
+    "submit": "Search",
+    "resultsCount": "{count, plural, one {# result} other {# results}}"
+  },
+  "results": {
+    "affordableLabel": "Affordable",
+    "financingLabel": "Financing",
+    "unaffordableLabel": "Currently unaffordable",
+    "ranking": "Ranked #{rank}",
+    "explanationHeader": "Why this pick"
+  },
+  "affordability": {
+    "cash": "Affordable (Cash)",
+    "financing": "Affordable (Financing)",
+    "monthlyPayment": "{months} months @ ${amount}/mo",
+    "unaffordable": "Above your safe spending limit"
+  },
+  "errors": {
+    "network": "Unable to reach the server. Check your connection and try again.",
+    "validation": "Some fields need attention."
+  }
+}

@@ -45,7 +45,7 @@ export function ProfileSetupWizard() {
     credit_score: profile?.credit_score || 700,
     current_debt: profile?.current_debt || 0,
     savings: profile?.savings || 0,
-    risk_tolerance: profile?.risk_tolerance || "medium",
+    risk_tolerance: (profile?.risk_tolerance as "low" | "medium" | "high") || "medium",
     preferred_categories: profile?.preferred_categories || [],
   })
 
@@ -71,7 +71,8 @@ export function ProfileSetupWizard() {
   }
 
   const handleSave = () => {
-    const profileData: UserProfile = {
+    const profileData = {
+      id: profile?.id || crypto.randomUUID(),
       user_id: formData.user_id,
       monthly_income: formData.monthly_income,
       monthly_expenses: formData.monthly_expenses,
@@ -80,8 +81,10 @@ export function ProfileSetupWizard() {
       savings: formData.savings,
       risk_tolerance: formData.risk_tolerance,
       preferred_categories: formData.preferred_categories,
+      created_at: profile?.created_at || new Date().toISOString(),
+      updated_at: new Date().toISOString()
     }
-    setProfile(profileData)
+    setProfile(profileData as any)
     router.push("/search")
   }
 
