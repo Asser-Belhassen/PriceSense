@@ -30,7 +30,7 @@ pandas>=2.1.0
 scikit-learn>=1.8.0   # pinned: joblib artifacts trained with 1.8; 1.7 errors at predict_proba time
 
 # RAG & Evaluation
-ragas>=0.1.0
+ragas>=0.4.3
 datasets>=2.14.0
 
 # Utilities
