@@ -2,6 +2,7 @@
 Load Hackathon Data into Qdrant
 Imports user profiles, behavior, and model confidence from CSV files
 """
+import os
 import sys
 import csv
 import logging
@@ -23,8 +24,12 @@ USERS_COLLECTION = settings.qdrant_collection_users
 logging.basicConfig(level=logging.INFO, format='%(levelname)s:%(name)s:%(message)s')
 logger = logging.getLogger(__name__)
 
-# Data file paths
-DATA_DIR = Path("C:/Users/mezen/OneDrive/Desktop/data hackaton")
+# Override the data location via env (`HACKATHON_DATA_DIR=/path/to/dir`) or
+# fall back to the repo's data/raw directory.
+DATA_DIR = Path(os.environ.get(
+    "HACKATHON_DATA_DIR",
+    str(backend_dir.parent / "data" / "raw"),
+))
 MODEL_CONFIDENCE_FILE = DATA_DIR / "model_confidence_50k.csv"
 USER_BEHAVIOR_FILE = DATA_DIR / "user_behavior_history_50k.csv"
 USER_INCOME_FILE = DATA_DIR / "user_income_budget_50k.csv"

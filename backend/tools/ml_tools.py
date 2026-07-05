@@ -32,7 +32,7 @@ Usage Example:
 """
 
 from typing import List, Dict, Any, Optional
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator
 from .base import BaseTool, ToolInput, ToolOutput
 import logging
 
@@ -65,14 +65,16 @@ class AffordabilityInput(ToolInput):
         description="Retrieved financial rules for affordability analysis"
     )
 
-    @validator('product')
+    @field_validator('product')
+    @classmethod
     def validate_product_has_price(cls, v):
         """Ensure product has price"""
         if 'price' not in v:
             raise ValueError("product must have 'price' key")
         return v
 
-    @validator('user')
+    @field_validator('user')
+    @classmethod
     def validate_user_has_income(cls, v):
         """Ensure user has income"""
         if 'monthly_income' not in v:
@@ -300,7 +302,7 @@ class ThompsonRankingInput(ToolInput):
     product_ids: List[str] = Field(
         ...,
         description="List of product IDs to rank using Thompson Sampling",
-        min_items=1
+        min_length=1
     )
 
 
@@ -429,7 +431,8 @@ class ThompsonUpdateInput(ToolInput):
         description="User action: view, click, add_to_cart, purchase, skip, remove_from_cart, return"
     )
 
-    @validator('action')
+    @field_validator('action')
+    @classmethod
     def validate_action(cls, v):
         """Ensure action is valid"""
         valid_actions = ["view", "click", "add_to_cart", "purchase", "skip", "remove_from_cart", "return"]

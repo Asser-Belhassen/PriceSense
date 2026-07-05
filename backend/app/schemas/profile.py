@@ -52,9 +52,8 @@ class ProfileResponse(BaseModel):
     risk_tolerance: RiskTolerance
     created_at: datetime
     updated_at: datetime
-    
-    class Config:
-        from_attributes = True
+
+    model_config = {"from_attributes": True}
 
 
 class FinancialHealthResponse(BaseModel):
@@ -74,9 +73,9 @@ class FinancialHealthResponse(BaseModel):
     
     # Recommendations
     recommendations: list[str]
-    
-    class Config:
-        json_schema_extra = {
+
+    model_config = {
+        "json_schema_extra": {
             "example": {
                 "user_id": "user_123",
                 "debt_to_income_ratio": 0.28,
@@ -92,3 +91,4 @@ class FinancialHealthResponse(BaseModel):
                 ]
             }
         }
+    }

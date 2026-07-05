@@ -93,7 +93,7 @@ def test_agent3_contract():
         agent.thompson_weight +
         agent.financial_weight +
         agent.ragas_weight +
-        agent.diversity_weight
+        agent.collaborative_weight
     )
 
     violations = []
@@ -110,12 +110,12 @@ def test_agent3_contract():
     if agent.ragas_weight != 0.2:
         violations.append(f"  RAGAS weight: {agent.ragas_weight} (should be 0.2)")
 
-    if agent.diversity_weight != 0.1:
-        violations.append(f"  Diversity weight: {agent.diversity_weight} (should be 0.1)")
+    if agent.collaborative_weight != 0.1:
+        violations.append(f"  Collaborative weight: {agent.collaborative_weight} (should be 0.1)")
 
     if violations:
         print("🚨 CONTRACT VIOLATION:")
-        print(f"   Required weights: Thompson=0.4, Financial=0.3, RAGAS=0.2, Diversity=0.1")
+        print(f"   Required weights: Thompson=0.4, Financial=0.3, RAGAS=0.2, Collaborative=0.1")
         print(f"   Violations:")
         for v in violations:
             print(v)
@@ -125,7 +125,7 @@ def test_agent3_contract():
         print(f"   Thompson:  {agent.thompson_weight} (0.4)")
         print(f"   Financial: {agent.financial_weight} (0.3)")
         print(f"   RAGAS:     {agent.ragas_weight} (0.2)")
-        print(f"   Diversity: {agent.diversity_weight} (0.1)")
+        print(f"   Collaborative: {agent.collaborative_weight} (0.1)")
         print(f"   Total:     {total_weight:.1f}")
         return True
 

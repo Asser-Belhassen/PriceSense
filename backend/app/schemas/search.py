@@ -50,22 +50,19 @@ class SearchRequest(BaseModel):
     sort_by: SortOption = SortOption.RELEVANCE
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=20, ge=1, le=100)
-    
-    class Config:
-        json_schema_extra = {
+
+    model_config = {
+        "json_schema_extra": {
             "example": {
                 "query": "wireless headphones",
                 "search_type": "text",
-                "filters": {
-                    "min_price": 50,
-                    "max_price": 300,
-                    "min_rating": 4.0
-                },
+                "filters": {"min_price": 50, "max_price": 300, "min_rating": 4.0},
                 "sort_by": "affordability",
                 "page": 1,
-                "page_size": 20
+                "page_size": 20,
             }
         }
+    }
 
 
 class FinancialAnalysis(BaseModel):

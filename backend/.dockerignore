@@ -1,0 +1,21 @@
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.venv
+venv
+env
+.env
+.pytest_cache
+.coverage
+htmlcov
+.git
+.gitignore
+.dockerignore
+data/
+outputs/
+logs/
+*.log
+modles/
+embeddings/ (cached locally)
+huggingface/ (cached in volume)

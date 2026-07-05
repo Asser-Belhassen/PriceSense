@@ -4,7 +4,8 @@ Connects all 5 agents into cohesive recommendation pipeline
 """
 import logging
 import time
-from typing import Dict, Any, Optional, Literal
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
+from typing import Callable, Dict, Any, Optional, Literal
 
 from langgraph.graph import StateGraph, END
 from langgraph.checkpoint.memory import MemorySaver
@@ -21,122 +22,97 @@ from agents.agent4_explainer import explainer_agent
 logger = logging.getLogger(__name__)
 
 
+# Per-agent execution timeouts (seconds). A hanging Gemini call or stuck Qdrant
+# query previously blocked the entire pipeline indefinitely.
+AGENT_TIMEOUTS_S: Dict[str, float] = {
+    "discovery": 30.0,    # CLIP encode + Qdrant ANN
+    "financial": 20.0,    # RAG + arithmetic
+    "pathfinder": 20.0,   # synthesis when budget blocked
+    "recommender": 25.0,  # Thompson + collab + ranking
+    "explainer": 35.0,    # Gemini LLM (slowest, top-3)
+}
+
+# Single shared executor — agents run sequentially per request, so a 4-worker
+# pool comfortably covers concurrent requests without thread thrash.
+_agent_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="agent")
+
+
+def _run_with_timeout(name: str, fn: Callable[[AgentState], AgentState], state: AgentState) -> AgentState:
+    """Run an agent under a wall-clock timeout. On timeout, record the error
+    and return the state unchanged so downstream nodes can still make a best
+    effort (e.g. Agent 4 will produce template explanations even if Agent 3
+    is empty).
+    """
+    timeout = AGENT_TIMEOUTS_S.get(name, 30.0)
+    future = _agent_executor.submit(fn, state)
+    try:
+        return future.result(timeout=timeout)
+    except FuturesTimeout:
+        logger.error(f"Agent '{name}' exceeded {timeout}s timeout — abandoning")
+        # Note: the worker thread keeps running until it returns naturally.
+        # We can't kill a Python thread safely; this is the documented trade-off.
+        state.setdefault("errors", []).append(f"{name} timed out after {timeout}s")
+        return state
+    except Exception as e:
+        logger.error(f"Agent '{name}' raised: {e}", exc_info=True)
+        state.setdefault("errors", []).append(f"{name}: {e}")
+        return state
+
+
 # ============================================================================
 # AGENT WRAPPER FUNCTIONS
 # ============================================================================
 
 def run_discovery(state: AgentState) -> AgentState:
-    """
-    Execute Agent 1: Discovery
-
-    Input: query, user_profile
-    Output: candidate_products
-    """
+    """Execute Agent 1: Discovery under timeout. Input: query, user_profile."""
     logger.info("=== EXECUTING AGENT 1: DISCOVERY ===")
-    try:
-        result = product_discovery_agent.execute(state)
-        logger.info(f"Agent 1 complete: {len(result.get('candidate_products', []))} candidates found")
-        return result
-    except Exception as e:
-        logger.error(f"Agent 1 error: {e}", exc_info=True)
-        state['candidate_products'] = []
-        if 'errors' not in state:
-            state['errors'] = []
-        state['errors'].append(f"Discovery: {str(e)}")
-        return state
+    result = _run_with_timeout("discovery", product_discovery_agent.execute, state)
+    result.setdefault("candidate_products", [])
+    logger.info(f"Agent 1 complete: {len(result.get('candidate_products', []))} candidates found")
+    return result
 
 
 def run_financial(state: AgentState) -> AgentState:
-    """
-    Execute Agent 2: Financial Analysis
-
-    Input: candidate_products, user_profile
-    Output: affordable_products, all_unaffordable
-    """
+    """Execute Agent 2: Financial Analysis under timeout."""
     logger.info("=== EXECUTING AGENT 2: FINANCIAL ANALYSIS ===")
-    try:
-        result = financial_analyzer_agent.execute(state)
-        logger.info(
-            f"Agent 2 complete: {len(result.get('affordable_products', []))} affordable, "
-            f"all_unaffordable={result.get('all_unaffordable', False)}"
-        )
-        return result
-    except Exception as e:
-        logger.error(f"Agent 2 error: {e}", exc_info=True)
-        state['affordable_products'] = []
-        state['all_unaffordable'] = False
-        if 'errors' not in state:
-            state['errors'] = []
-        state['errors'].append(f"Financial: {str(e)}")
-        return state
+    result = _run_with_timeout("financial", financial_analyzer_agent.execute, state)
+    result.setdefault("affordable_products", [])
+    result.setdefault("all_unaffordable", False)
+    logger.info(
+        f"Agent 2 complete: {len(result.get('affordable_products', []))} affordable, "
+        f"all_unaffordable={result.get('all_unaffordable', False)}"
+    )
+    return result
 
 
 def run_pathfinder(state: AgentState) -> AgentState:
-    """
-    Execute Agent 2.5: Budget PathFinder (CONDITIONAL)
-
-    Only runs if state['all_unaffordable'] = True
-
-    Input: candidate_products, user_profile
-    Output: alternative_paths, affordable_products (updated)
-    """
+    """Execute Agent 2.5: Budget PathFinder under timeout (conditional)."""
     logger.info("=== EXECUTING AGENT 2.5: BUDGET PATHFINDER ===")
-    try:
-        result = budget_pathfinder_agent.execute(state)
-        logger.info(
-            f"Agent 2.5 complete: {len(result.get('alternative_paths', []))} paths generated"
-        )
-        return result
-    except Exception as e:
-        logger.error(f"Agent 2.5 error: {e}", exc_info=True)
-        state['alternative_paths'] = []
-        if 'errors' not in state:
-            state['errors'] = []
-        state['errors'].append(f"PathFinder: {str(e)}")
-        return state
+    result = _run_with_timeout("pathfinder", budget_pathfinder_agent.execute, state)
+    result.setdefault("alternative_paths", [])
+    logger.info(
+        f"Agent 2.5 complete: {len(result.get('alternative_paths', []))} paths generated"
+    )
+    return result
 
 
 def run_recommender(state: AgentState) -> AgentState:
-    """
-    Execute Agent 3: Smart Recommender
-
-    Input: affordable_products
-    Output: final_recommendations (top 10, ranked)
-    """
+    """Execute Agent 3: Smart Recommender under timeout."""
     logger.info("=== EXECUTING AGENT 3: SMART RECOMMENDER ===")
-    try:
-        result = smart_recommender_agent.execute(state)
-        logger.info(
-            f"Agent 3 complete: {len(result.get('final_recommendations', []))} recommendations"
-        )
-        return result
-    except Exception as e:
-        logger.error(f"Agent 3 error: {e}", exc_info=True)
-        state['final_recommendations'] = []
-        if 'errors' not in state:
-            state['errors'] = []
-        state['errors'].append(f"Recommender: {str(e)}")
-        return state
+    result = _run_with_timeout("recommender", smart_recommender_agent.execute, state)
+    result.setdefault("final_recommendations", [])
+    logger.info(
+        f"Agent 3 complete: {len(result.get('final_recommendations', []))} recommendations"
+    )
+    return result
 
 
 def run_explainer(state: AgentState) -> AgentState:
-    """
-    Execute Agent 4: Explainer
-
-    Input: final_recommendations
-    Output: recommendations with explanation objects
-    """
+    """Execute Agent 4: Explainer under timeout (slowest, hits Gemini)."""
     logger.info("=== EXECUTING AGENT 4: EXPLAINER ===")
-    try:
-        result = explainer_agent.execute(state)
-        logger.info("Agent 4 complete: Explanations generated")
-        return result
-    except Exception as e:
-        logger.error(f"Agent 4 error: {e}", exc_info=True)
-        if 'errors' not in state:
-            state['errors'] = []
-        state['errors'].append(f"Explainer: {str(e)}")
-        return state
+    result = _run_with_timeout("explainer", explainer_agent.execute, state)
+    logger.info("Agent 4 complete: Explanations generated")
+    return result
 
 
 # ============================================================================
@@ -252,6 +228,7 @@ def get_recommendation_graph() -> StateGraph:
 def run_recommendation_pipeline(
     query: str,
     user_profile: Dict[str, Any],
+    image_embedding: Optional[Any] = None,
     config: Optional[Dict] = None
 ) -> Dict[str, Any]:
     """
@@ -288,7 +265,8 @@ def run_recommendation_pipeline(
     # Create initial state
     initial_state = {
         'query': query,
-        'user_profile': UserProfile(**user_profile),
+        'user_profile': UserProfile(**(user_profile or {})),
+        'image_embedding': image_embedding,
         'candidate_products': [],
         'affordable_products': [],
         'final_recommendations': [],
@@ -298,13 +276,16 @@ def run_recommendation_pipeline(
     # Get graph
     graph = get_recommendation_graph()
 
+    # Per-user thread_id so concurrent users do not share LangGraph checkpoints.
+    # Falls back to "anon" only when the profile is missing a user_id.
+    if config is None:
+        user_id = (user_profile or {}).get('user_id') or 'anon'
+        config = {"configurable": {"thread_id": f"user:{user_id}"}}
+
     # Execute graph
     try:
         # Run the graph
-        final_state = graph.invoke(
-            initial_state,
-            config=config or {"configurable": {"thread_id": "default"}}
-        )
+        final_state = graph.invoke(initial_state, config=config)
 
         # Calculate total execution time
         total_time = int((time.time() - start_time) * 1000)

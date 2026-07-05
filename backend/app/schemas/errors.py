@@ -54,19 +54,17 @@ class ErrorResponse(BaseModel):
     message: str
     details: Optional[dict[str, Any]] = Field(default_factory=dict)
     trace_id: Optional[str] = None
-    
-    class Config:
-        json_schema_extra = {
+
+    model_config = {
+        "json_schema_extra": {
             "example": {
                 "error_code": "HIGH_RISK",
                 "message": "This purchase exceeds safe spending limits",
-                "details": {
-                    "dti_ratio": 0.45,
-                    "max_allowed": 0.36
-                },
-                "trace_id": "550e8400-e29b-41d4-a716-446655440000"
+                "details": {"dti_ratio": 0.45, "max_allowed": 0.36},
+                "trace_id": "550e8400-e29b-41d4-a716-446655440000",
             }
         }
+    }
 
 
 class ValidationErrorDetail(BaseModel):

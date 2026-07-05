@@ -391,8 +391,6 @@ class ExplainerAgent:
 
         logger.info("Explainer Agent initialized with contract enforcement")
 
-        logger.info("Explainer Agent initialized with contract enforcement")
-
     def execute(self, state: AgentState) -> AgentState:
         """
         Generate explanations for recommendations
@@ -423,6 +421,21 @@ class ExplainerAgent:
         top_recommendations = recommendations[:3]
 
         for i, rec in enumerate(top_recommendations):
+            # Defensive pre-check: a recommendation with no product can't be
+            # explained meaningfully. Mark it as an error and move on — every
+            # downstream consumer (frontend, API response) handles this shape.
+            if not rec.get('product'):
+                logger.warning(f"Recommendation #{i+1} has no product — emitting error explanation")
+                rec['explanation'] = {
+                    'text': 'Explanation unavailable: missing product data',
+                    'trust': 0.0,
+                    'verified': False,
+                    'violations': ['Recommendation missing product field'],
+                    'used_llm': False,
+                    'type': 'error',
+                }
+                continue
+
             try:
                 # Gather ANONYMIZED context
                 context = self._gather_context(rec, state)
@@ -445,14 +458,21 @@ class ExplainerAgent:
 
             except Exception as e:
                 logger.error(f"Failed to explain recommendation #{i+1}: {e}")
-                rec['explanation'] = {
-                    'text': 'Explanation unavailable',
-                    'trust': 0.0,
-                    'verified': False,
-                    'violations': ['Generation failed: ' + str(e)],
-                    'used_llm': False,
-                    'type': 'error'
-                }
+                # Attempt template fallback before giving up
+                try:
+                    context = self._gather_context(rec, state)
+                    rec['explanation'] = self._generate_fallback(rec, context)
+                    logger.info(f"Used fallback explanation for #{i+1} after LLM error")
+                except Exception as fallback_err:
+                    logger.error(f"Fallback also failed for #{i+1}: {fallback_err}")
+                    rec['explanation'] = {
+                        'text': 'Explanation unavailable',
+                        'trust': 0.0,
+                        'verified': False,
+                        'violations': ['Generation failed: ' + str(e)],
+                        'used_llm': False,
+                        'type': 'error'
+                    }
 
         # Update state
         execution_time = int((time.time() - start_time) * 1000)

@@ -66,7 +66,7 @@ class ProductDiscoveryAgent:
                 "query_vector": query_embedding,
                 "top_k": self.top_k,
                 "filters": filters,
-                "score_threshold": 0.7
+                "score_threshold": 0.4
             })
 
             # Handle tool result
@@ -204,16 +204,16 @@ class ProductDiscoveryAgent:
                     name=product_dict['name'],
                     description=product_dict['description'],
                     price=product_dict['price'],
-                    category=product_dict['category'],
-                    rating=product_dict['rating'],
-                    num_reviews=product_dict['num_reviews'],
+                    category=product_dict.get('category') or 'Unknown',
+                    brand=product_dict.get('brand') or 'Unknown',
+                    rating=product_dict.get('rating') or 0.0,
+                    num_reviews=product_dict.get('num_reviews') or 0,
                     image_url=product_dict.get('image_url'),
-                    in_stock=product_dict.get('in_stock', True),
-                    financing_available=product_dict.get('financing_available', False),
-                    financing_terms=product_dict.get('financing_terms'),
+                    financing_available=bool(product_dict.get('financing_available')),
                     cluster_id=product_dict.get('cluster_id'),
-                    embedding=None  # Don't include embedding in response (large)
+                    similarity_score=product_dict.get('similarity_score')
                 )
+                
                 products.append(product)
 
             except Exception as e:

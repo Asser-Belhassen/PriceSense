@@ -7,9 +7,14 @@ Endpoints:
 - GET /api/health - System health check
 - GET /api/cache/stats - Cache statistics
 """
-from fastapi import FastAPI, HTTPException, status, Form, File, UploadFile
+from collections import defaultdict, deque
+from contextlib import asynccontextmanager
+from threading import Lock
+from fastapi import FastAPI, HTTPException, Request, status, Form, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from starlette.middleware.base import BaseHTTPMiddleware
 from typing import Optional, List, Dict, Any
 import logging
 import time
@@ -25,7 +30,7 @@ from models.api_models import (
     AffordabilityResponse, ExplanationResponse
 )
 
-# Configure logging first
+# Configure logging first. Format/level driven by env via settings (loaded below).
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
@@ -47,26 +52,375 @@ except Exception as e:
     logger.error(f"Failed to load configuration: {e}")
     settings = None
 
+# Reconfigure logging from settings (JSON in prod, text in dev) and init Sentry.
+try:
+    from core.observability import configure_logging, init_sentry
+    if settings:
+        configure_logging(level=settings.log_level, fmt=settings.log_format)
+        init_sentry(dsn=settings.sentry_dsn, environment=settings.sentry_env)
+except Exception as e:
+    logger.warning(f"Observability bootstrap skipped: {e}")
+
 # Initialize FastAPI app
+@asynccontextmanager
+async def lifespan(app: "FastAPI"):
+    """FastAPI lifespan handler — replaces the deprecated on_event hooks.
+
+    Startup: verify Qdrant, Redis, LangGraph workflow, Thompson Sampling.
+    Shutdown: drain the agent ThreadPoolExecutor and close connection pools
+    so SIGTERM doesn't tear down sockets mid-request.
+    """
+    # ------------------------ STARTUP ------------------------
+    logger.info("=" * 80)
+    logger.info("🚀 PriceSense API Starting Up")
+    logger.info("=" * 80)
+    try:
+        qm = get_qdrant()
+        collections = qm.client.get_collections()
+        logger.info(f"✅ Qdrant connected: {len(collections.collections)} collections")
+    except HTTPException as e:
+        logger.warning(f"⚠️ Qdrant unavailable: {e.detail} (lazy retry on first request)")
+    except Exception as e:
+        logger.error(f"❌ Qdrant connection failed: {e}")
+
+    try:
+        from core.redis_client import redis_manager
+        redis_manager.client.ping()
+        logger.info("✅ Redis connected")
+    except Exception as e:
+        logger.error(f"❌ Redis connection failed: {e}")
+
+    try:
+        get_workflow()
+        logger.info("✅ LangGraph workflow loaded")
+    except HTTPException as e:
+        logger.warning(f"⚠️ LangGraph workflow unavailable: {e.detail}")
+    except Exception as e:
+        logger.error(f"❌ LangGraph workflow failed: {e}")
+
+    try:
+        from ml.thompson_sampling import ThompsonSamplingEngine
+        from ml.thompson_metrics import get_metrics
+        engine = ThompsonSamplingEngine()
+        stats = get_metrics(engine).get_stats()
+        logger.info(f"✅ Thompson Sampling initialized: {stats['products_tracked']} products tracked")
+    except Exception as e:
+        logger.error(f"❌ Thompson Sampling initialization failed: {e}")
+
+    try:
+        from core.db import init_db, count_users
+        init_db()
+        logger.info(f"✅ User DB ready ({count_users()} users)")
+    except Exception as e:
+        logger.error(f"❌ User DB init failed: {e}")
+
+    logger.info("=" * 80)
+    logger.info("📡 API running at: http://localhost:8000")
+    logger.info("📚 Docs available at: http://localhost:8000/api/docs")
+    logger.info("=" * 80)
+
+    yield
+
+    # ------------------------ SHUTDOWN -----------------------
+    logger.info("🛑 PriceSense API shutting down — draining in-flight work")
+
+    # 1) Drain the agent executor (background threads from workflow.py).
+    try:
+        from orchestration.workflow import _agent_executor
+        _agent_executor.shutdown(wait=True, cancel_futures=False)
+        logger.info("   • agent executor drained")
+    except Exception as e:
+        logger.warning(f"   • agent executor shutdown error: {e}")
+
+    # 2) Close Redis connection pool.
+    try:
+        from core.redis_client import redis_manager
+        redis_manager.client.close()
+        logger.info("   • redis pool closed")
+    except Exception as e:
+        logger.warning(f"   • redis close error: {e}")
+
+    # 3) Close Qdrant client (best effort — older versions lack .close()).
+    try:
+        qm = get_qdrant()
+        close = getattr(qm.client, "close", None)
+        if callable(close):
+            close()
+        logger.info("   • qdrant client closed")
+    except Exception as e:
+        logger.warning(f"   • qdrant close error: {e}")
+
+    logger.info("✅ Shutdown complete")
+
+
 app = FastAPI(
     title="PriceSense API",
     description="Multi-agent AI recommendation system for e-commerce",
     version="1.0.0",
     docs_url="/api/docs",
-    redoc_url="/api/redoc"
+    redoc_url="/api/redoc",
+    lifespan=lifespan,
 )
+
+# Prometheus /metrics endpoint (no-op if the dep isn't installed).
+try:
+    from core.observability import init_prometheus
+    if settings and settings.metrics_enabled:
+        init_prometheus(app)
+except Exception as e:
+    logger.warning(f"Prometheus init skipped: {e}")
 
 # Track server start time for uptime
 _server_start_time = time.time()
 
-# CORS middleware for API access
+# CORS middleware for API access.
+# Browsers reject credentialed requests when allow_origins=["*"], so we coerce
+# the combination to a safe pairing: wildcard origins disable credentials.
+_cors_origins = (settings.cors_origin_list if settings else None) or ["http://localhost:3000"]
+_cors_credentials = bool(settings and settings.cors_allow_credentials) and _cors_origins != ["*"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In production, specify exact origins
-    allow_credentials=True,
+    allow_origins=_cors_origins,
+    allow_credentials=_cors_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+logger.info(f"CORS configured: origins={_cors_origins}, credentials={_cors_credentials}")
+
+
+# ============================================================================
+# REQUEST SIZE LIMIT (SEC-004)
+# ============================================================================
+
+class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
+    """Reject requests whose Content-Length exceeds the configured cap.
+
+    Defends against unbounded image uploads on the multimodal search path.
+    Chunked uploads without Content-Length fall through — uvicorn enforces a
+    separate per-message limit there.
+    """
+
+    def __init__(self, app, max_body_bytes: int):
+        super().__init__(app)
+        self.max_body_bytes = max_body_bytes
+
+    async def dispatch(self, request: Request, call_next):
+        content_length = request.headers.get("content-length")
+        if content_length:
+            try:
+                size = int(content_length)
+            except ValueError:
+                size = 0
+            if size > self.max_body_bytes:
+                return JSONResponse(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    content={
+                        "detail": f"Request body too large ({size} bytes > {self.max_body_bytes})"
+                    },
+                )
+        return await call_next(request)
+
+
+_max_body = (settings.max_request_body_bytes if settings else 10 * 1024 * 1024)
+app.add_middleware(RequestSizeLimitMiddleware, max_body_bytes=_max_body)
+logger.info(f"Request body size limit: {_max_body} bytes")
+
+
+# ============================================================================
+# RATE LIMIT (SEC-005) — sliding-window, per-IP per-route, in-memory
+# ============================================================================
+
+_EXEMPT_PATHS = {"/api/health", "/api/docs", "/api/redoc", "/openapi.json", "/metrics"}
+
+
+def _client_key(request: Request) -> str:
+    """Per-IP, per-path bucket key. Honors X-Forwarded-For so reverse-proxied
+    deployments key off the real client, not the proxy."""
+    client = request.client.host if request.client else "unknown"
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        client = xff.split(",")[0].strip() or client
+    return f"{client}:{request.url.path}"
+
+
+class RateLimitMiddleware(BaseHTTPMiddleware):
+    """Per-IP rate limit using an in-memory sliding window.
+
+    Process-local — correct only for a single uvicorn worker. For multi-worker
+    deployments use RedisRateLimitMiddleware. Excludes /api/health, /metrics
+    and the docs routes so monitoring isn't throttled.
+    """
+
+    EXEMPT_PATHS = _EXEMPT_PATHS
+
+    def __init__(self, app, per_minute: int):
+        super().__init__(app)
+        self.per_minute = per_minute
+        self.window_s = 60.0
+        self._hits: Dict[str, deque] = defaultdict(deque)
+        self._lock = Lock()
+
+    def _key(self, request: Request) -> str:
+        return _client_key(request)
+
+    async def dispatch(self, request: Request, call_next):
+        if request.url.path in self.EXEMPT_PATHS:
+            return await call_next(request)
+
+        now = time.monotonic()
+        key = self._key(request)
+        cutoff = now - self.window_s
+
+        with self._lock:
+            bucket = self._hits[key]
+            while bucket and bucket[0] < cutoff:
+                bucket.popleft()
+            if len(bucket) >= self.per_minute:
+                retry_after = max(1, int(self.window_s - (now - bucket[0])))
+                return JSONResponse(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    content={"detail": f"Rate limit exceeded ({self.per_minute}/min)"},
+                    headers={"Retry-After": str(retry_after)},
+                )
+            bucket.append(now)
+
+        return await call_next(request)
+
+
+class RedisRateLimitMiddleware(BaseHTTPMiddleware):
+    """Per-IP rate limit backed by Redis — safe across multiple uvicorn workers.
+
+    Strategy: INCR + EXPIRE on a fixed 60s key. Simpler than a Redis sorted-set
+    sliding window but adequate for a coarse rate limit; on the first hit of a
+    new window we set TTL=60, subsequent hits within the window just INCR.
+    On Redis failure we degrade open (allow the request) rather than block
+    legitimate traffic on a transient outage.
+    """
+
+    EXEMPT_PATHS = _EXEMPT_PATHS
+
+    def __init__(self, app, per_minute: int, redis_manager):
+        super().__init__(app)
+        self.per_minute = per_minute
+        self.window_s = 60
+        self.redis = redis_manager
+
+    def _key(self, request: Request) -> str:
+        # Bucket by the integer epoch-minute so windows align at minute marks.
+        # Trade-off: slight unfairness at minute boundaries (vs the in-memory
+        # sliding window), but cheap and process-safe.
+        bucket = int(time.time() // self.window_s)
+        return f"rl:{_client_key(request)}:{bucket}"
+
+    async def dispatch(self, request: Request, call_next):
+        if request.url.path in self.EXEMPT_PATHS:
+            return await call_next(request)
+
+        key = self._key(request)
+        try:
+            count = self.redis.client.incr(key)
+            if count == 1:
+                # First hit in this window — set TTL slightly longer so the key
+                # survives clock skew when the next window opens.
+                self.redis.client.expire(key, self.window_s + 5)
+            if count > self.per_minute:
+                ttl = self.redis.client.ttl(key)
+                retry_after = max(1, ttl if ttl and ttl > 0 else self.window_s)
+                return JSONResponse(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    content={"detail": f"Rate limit exceeded ({self.per_minute}/min)"},
+                    headers={"Retry-After": str(retry_after)},
+                )
+        except Exception as e:
+            logger.warning(f"Redis rate-limit fail-open ({e})")
+
+        return await call_next(request)
+
+
+if settings and settings.rate_limit_enabled:
+    chose_redis = False
+    if settings.rate_limit_backend == "redis":
+        try:
+            from core.redis_client import redis_manager
+            redis_manager.client.ping()
+            app.add_middleware(
+                RedisRateLimitMiddleware,
+                per_minute=settings.rate_limit_per_minute,
+                redis_manager=redis_manager,
+            )
+            chose_redis = True
+            logger.info(
+                f"Rate limit: redis-backed, {settings.rate_limit_per_minute}/min per IP+path"
+            )
+        except Exception as e:
+            logger.warning(f"Redis rate-limit unavailable, falling back to memory ({e})")
+    if not chose_redis:
+        app.add_middleware(RateLimitMiddleware, per_minute=settings.rate_limit_per_minute)
+        logger.info(
+            f"Rate limit: in-memory, {settings.rate_limit_per_minute}/min per IP+path "
+            f"(single-worker only)"
+        )
+
+
+# ============================================================================
+# API VERSIONING (API-010)
+# ============================================================================
+#
+# Internally the routes live at /api/<endpoint>. To let clients pin to a stable
+# major version, we accept /api/v1/<endpoint> as an alias. When we ship breaking
+# changes we'll add real /api/v2/* handlers and freeze the v1 alias mapping.
+
+CURRENT_API_VERSION = "v1"
+
+
+class APIVersionRewriteMiddleware(BaseHTTPMiddleware):
+    """Rewrite `/api/v1/<rest>` to `/api/<rest>` for the current major version.
+
+    Anything under an unknown `/api/vN/` prefix (e.g. `/api/v2/`) is left alone
+    so future-versioned handlers can claim that namespace explicitly.
+    """
+
+    def __init__(self, app, current_version: str = CURRENT_API_VERSION):
+        super().__init__(app)
+        self.prefix = f"/api/{current_version}/"
+
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path
+        if path.startswith(self.prefix):
+            new_path = "/api/" + path[len(self.prefix):]
+            # Mutate the ASGI scope in place — Starlette routes off scope["path"].
+            request.scope["path"] = new_path
+            request.scope["raw_path"] = new_path.encode("utf-8")
+        return await call_next(request)
+
+
+app.add_middleware(APIVersionRewriteMiddleware, current_version=CURRENT_API_VERSION)
+logger.info(f"API versioning: /api/{CURRENT_API_VERSION}/* aliased to /api/*")
+
+
+# ============================================================================
+# AUTH ROUTER (httpOnly cookie sessions)
+# ============================================================================
+try:
+    from api.auth_router import router as auth_router
+    app.include_router(auth_router)
+    logger.info("Auth router mounted at /api/auth (httpOnly cookies)")
+except Exception as e:
+    logger.warning(f"Auth router not mounted: {e}")
+
+try:
+    from api.admin_router import router as admin_router
+    app.include_router(admin_router)
+    logger.info("Admin router mounted at /api/admin (role-gated)")
+except Exception as e:
+    logger.warning(f"Admin router not mounted: {e}")
+
+try:
+    from api.sentiment_router import router as sentiment_router
+    app.include_router(sentiment_router)
+    logger.info("Sentiment router mounted at /api/sentiment")
+except Exception as e:
+    logger.warning(f"Sentiment router not mounted: {e}")
 
 
 # ============================================================================
@@ -82,8 +436,8 @@ class FeedbackRequest(BaseModel):
     query: Optional[str] = Field(None, description="Original search query")
     rating: Optional[float] = Field(None, ge=0.0, le=5.0, description="User rating if applicable")
 
-    class Config:
-        json_schema_extra = {
+    model_config = {
+        "json_schema_extra": {
             "example": {
                 "user_id": "user_123",
                 "product_id": "prod_456",
@@ -92,6 +446,7 @@ class FeedbackRequest(BaseModel):
                 "rating": 4.5
             }
         }
+    }
 
 
 class FeedbackResponse(BaseModel):
@@ -114,14 +469,15 @@ class InteractionRequest(BaseModel):
     product_id: str = Field(..., description="Product identifier")
     action: str = Field(..., description="Action type: view, click, add_to_cart, purchase, skip, remove_from_cart, return")
 
-    class Config:
-        json_schema_extra = {
+    model_config = {
+        "json_schema_extra": {
             "example": {
                 "user_id": "USER123",
                 "product_id": "PROD0042",
                 "action": "purchase"
             }
         }
+    }
 
 
 class InteractionResponse(BaseModel):
@@ -212,10 +568,10 @@ async def health_check():
     # Check Qdrant (lazy load)
     try:
         qm = get_qdrant()
-        collections = qm.client.get_collections()
+        qm.client.get_collections()
         services["qdrant"] = "healthy"
     except HTTPException as e:
-        services["qdrant"] = f"unavailable: Python 3.14 compatibility issue"
+        services["qdrant"] = f"unavailable: {e.detail}"
     except Exception as e:
         logger.error(f"Qdrant health check failed: {e}")
         services["qdrant"] = f"unhealthy: {str(e)}"
@@ -793,16 +1149,27 @@ async def search_products(
         # Format recommendations from final state
         recommendations = []
         for i, rec in enumerate(result_state.get('final_recommendations', [])[:max_results], 1):
-            product = rec['product']
+            product_obj = rec['product']
+            
+            # Convert product to dict if it's an object
+            if hasattr(product_obj, 'model_dump'):
+                product = product_obj.model_dump()
+            elif hasattr(product_obj, 'dict'):
+                product = product_obj.dict()
+            elif hasattr(product_obj, '__dict__'):
+                product = product_obj.__dict__
+            else:
+                product = dict(product_obj) if not isinstance(product_obj, dict) else product_obj
 
             # Build product response
             product_response = ProductResponse(
                 product_id=product.get('product_id') or product.get('id'),
                 name=product.get('name', 'Unknown Product'),
-                price=float(product.get('price', 0.0)),
+                price=float(product.get('price', 0.0) or 0.0),
                 category=product.get('category'),
                 brand=product.get('brand'),
                 rating=product.get('rating'),
+                num_reviews=product.get('num_reviews', 0),
                 in_stock=product.get('in_stock', True),
                 description=product.get('description'),
                 image_url=product.get('image_url'),
@@ -954,7 +1321,7 @@ async def submit_feedback(request: FeedbackRequest):
                 "timestamp": datetime.utcnow().isoformat()
             }
 
-            qdrant_manager.store_transaction(**transaction_data)
+            qdrant_manager.log_transaction(transaction_data)
             logger.info(f"Stored transaction: {transaction_data}")
 
         except Exception as e:
@@ -966,34 +1333,27 @@ async def submit_feedback(request: FeedbackRequest):
             try:
                 from core.redis_client import redis_manager
 
-                # Get current parameters
-                key = f"thompson:{request.product_id}"
-                old_alpha = float(redis_manager.client.hget(key, "alpha") or 1.0)
-                old_beta = float(redis_manager.client.hget(key, "beta") or 1.0)
+                # Read current params via JSON helper (matches storage format in redis_client.py).
+                # Previously used hset/hget which collided with the JSON string storage and
+                # raised WRONGTYPE at runtime.
+                params = redis_manager.get_thompson_params(request.product_id) or {}
+                old_alpha = float(params.get("alpha", 1.0))
+                old_beta = float(params.get("beta", 1.0))
 
                 alpha = old_alpha
                 beta = old_beta
 
-                # Update Thompson Sampling parameters based on signal weight
-                # Architecture: IF weight > 0 → increase α (success)
-                #               IF weight < 0 → increase β (failure)
-                #               IF weight = 0 → no update (neutral)
-
-                if reward > 0:  # Positive signal
-                    alpha += reward  # Direct weight mapping (e.g., purchase: +1.0, view: +0.1)
+                if reward > 0:
+                    alpha += reward
                     logger.debug(f"Positive signal: α += {reward} → α = {alpha}")
-                elif reward < 0:  # Negative signal
-                    beta += abs(reward)  # Increase failure count (e.g., return: +1.0, skip: +0.3)
+                elif reward < 0:
+                    beta += abs(reward)
                     logger.debug(f"Negative signal: β += {abs(reward)} → β = {beta}")
 
-                # Store updated parameters
-                redis_manager.client.hset(key, "alpha", alpha)
-                redis_manager.client.hset(key, "beta", beta)
-
+                redis_manager.set_thompson_params(request.product_id, alpha, beta)
                 thompson_updated = True
 
-                # Detailed logging with before/after comparison
-                conversion = alpha / (alpha + beta)
+                conversion = alpha / (alpha + beta) if (alpha + beta) > 0 else 0.0
                 logger.info(
                     f"Thompson update: user={request.user_id}, product={request.product_id}, "
                     f"action={request.action}, signal_weight={reward:+.1f}, "
@@ -1019,41 +1379,9 @@ async def submit_feedback(request: FeedbackRequest):
         )
 
 
-@app.get("/api/cache/stats", response_model=CacheStatsResponse, tags=["Cache"])
-async def get_cache_stats():
-    """
-    Get cache statistics
-
-    Returns information about the Redis cache used for:
-    - Thompson Sampling parameters
-    - Cached search results (future)
-    """
-    try:
-        from core.redis_client import redis_manager
-
-        # Get number of keys
-        total_keys = redis_manager.client.dbsize()
-
-        # Get memory usage (if available)
-        try:
-            info = redis_manager.client.info("memory")
-            memory_mb = info.get("used_memory", 0) / (1024 * 1024)
-        except:
-            memory_mb = None
-
-        return CacheStatsResponse(
-            cache_enabled=True,
-            total_keys=total_keys,
-            memory_usage_mb=memory_mb
-        )
-
-    except Exception as e:
-        logger.error(f"Failed to get cache stats: {e}")
-        return CacheStatsResponse(
-            cache_enabled=False,
-            total_keys=0,
-            memory_usage_mb=None
-        )
+# NOTE: /api/cache/stats is defined in the CACHE MANAGEMENT block below with
+# richer metrics (hit rate, search-cache keys). FastAPI doesn't warn about
+# duplicate operation IDs until OpenAPI is built, hence the consolidation here.
 
 
 @app.post("/api/interact", response_model=InteractionResponse, tags=["Thompson Sampling"])
@@ -1360,75 +1688,9 @@ async def inspect_cache(cache_key: str):
         )
 
 
-# ============================================================================
-# STARTUP/SHUTDOWN
-# ============================================================================
-
-@app.on_event("startup")
-async def startup_event():
-    """Initialize services on startup"""
-    logger.info("=" * 80)
-    logger.info("🚀 PriceSense API Starting Up")
-    logger.info("=" * 80)
-
-    # Check Qdrant connection (lazy load)
-    try:
-        qm = get_qdrant()
-        collections = qm.client.get_collections()
-        logger.info(f"✅ Qdrant connected: {len(collections.collections)} collections")
-    except HTTPException:
-        logger.warning("⚠️ Qdrant unavailable: Python 3.14 compatibility issue (will use lazy loading)")
-    except Exception as e:
-        logger.error(f"❌ Qdrant connection failed: {e}")
-
-    # Check Redis connection
-    try:
-        from core.redis_client import redis_client
-        redis_client.ping()
-        logger.info("✅ Redis connected")
-    except Exception as e:
-        logger.error(f"❌ Redis connection failed: {e}")
-
-    # Check LangGraph workflow (lazy load)
-    try:
-        workflow = get_workflow()
-        logger.info("✅ LangGraph workflow loaded")
-    except HTTPException:
-        logger.warning("⚠️ LangGraph workflow unavailable: Python 3.14 compatibility issue")
-    except Exception as e:
-        logger.error(f"❌ LangGraph workflow failed: {e}")
-
-    # Initialize Thompson Sampling metrics
-    try:
-        from ml.thompson_sampling import ThompsonSamplingEngine
-        from ml.thompson_metrics import get_metrics
-
-        engine = ThompsonSamplingEngine()
-        metrics = get_metrics(engine)
-        stats = metrics.get_stats()
-
-        logger.info(f"✅ Thompson Sampling initialized: {stats['products_tracked']} products tracked")
-    except Exception as e:
-        logger.error(f"❌ Thompson Sampling initialization failed: {e}")
-
-    logger.info("")
-    logger.info("✨ FEATURES:")
-    logger.info("  • 3-tier complexity routing (FAST/SMART/DEEP)")
-    logger.info("  • Thompson Sampling reinforcement learning")
-    logger.info("  • Multimodal search (text + image) with CLIP embeddings")
-    logger.info("  • Financial affordability analysis with DTI/PTI calculations")
-    logger.info("  • Gemini 2.0 Flash explanations with 7-check fact verification")
-    logger.info("  • Budget pathfinding with savings/financing alternatives")
-    logger.info("=" * 80)
-    logger.info(f"📡 API running at: http://localhost:8000")
-    logger.info(f"📚 Docs available at: http://localhost:8000/api/docs")
-    logger.info("=" * 80)
-
-
-@app.on_event("shutdown")
-async def shutdown_event():
-    """Cleanup on shutdown"""
-    logger.info("🛑 PriceSense API Shutting Down")
+# Startup + shutdown are now handled by the FastAPI `lifespan` context manager
+# defined near the top of this file. The deprecated `@app.on_event` hooks were
+# removed during the Pydantic v2 / FastAPI lifespan migration.
 
 
 if __name__ == "__main__":

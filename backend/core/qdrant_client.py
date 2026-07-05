@@ -8,10 +8,31 @@ from qdrant_client.models import (
     SearchRequest, ScoredPoint
 )
 from typing import List, Dict, Any, Optional
+import hashlib
 import logging
+import uuid
 from core.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def _stable_point_id(key: str) -> int:
+    """Deterministic 63-bit positive int from a string key.
+
+    Python's built-in `hash()` is randomized per process (PYTHONHASHSEED),
+    so using it for vector DB point IDs causes the same logical record to
+    receive different IDs across restarts → orphaned points / duplicates.
+    """
+    digest = hashlib.sha1(str(key).encode('utf-8')).hexdigest()
+    return int(digest[:15], 16)  # 60 bits, well below int64 max
+
+
+def _make_transaction_id(*parts: str) -> str:
+    """Generate a stable transaction ID from component parts."""
+    raw = '|'.join(str(p) for p in parts if p)
+    if not raw:
+        return str(uuid.uuid4())
+    return hashlib.sha1(raw.encode('utf-8')).hexdigest()
 
 
 class QdrantManager:
@@ -23,6 +44,7 @@ class QdrantManager:
             host=settings.qdrant_host,
             port=settings.qdrant_port,
             grpc_port=settings.qdrant_grpc_port,
+            api_key=settings.qdrant_api_key or None,
             prefer_grpc=False,  # Use HTTP to avoid gRPC version issues
             timeout=30,
             check_compatibility=False  # Suppress version warning
@@ -82,7 +104,7 @@ class QdrantManager:
         """
         points = [
             PointStruct(
-                id=hash(product['product_id']) & 0x7FFFFFFF,  # Convert string to positive int
+                id=_stable_point_id(product['product_id']),
                 vector=product['embedding'],
                 payload={
                     'product_id': product['product_id'],
@@ -221,43 +243,27 @@ class QdrantManager:
         search_filter = Filter(must=filter_conditions) if filter_conditions else None
 
         try:
-            # Use scroll for compatibility with different Qdrant versions
-            # Scroll gets all matching points, then we filter by embedding similarity
-            results = self.client.scroll(
+            # Use query_points (qdrant-client v1.17+ API, replaces removed .search())
+            query_response = self.client.query_points(
                 collection_name=settings.qdrant_collection_products,
-                scroll_filter=search_filter,
+                query=query_vector,
+                query_filter=search_filter,
                 limit=top_k,
-                with_vectors=True  # Need vectors for similarity calculation
+                score_threshold=score_threshold,
+                with_vectors=False,
+                with_payload=True
             )
 
-            points = results[0]
+            # Convert to results format
+            products = []
+            for point in query_response.points:
+                product = dict(point.payload)
+                product['score'] = float(point.score)
+                products.append(product)
 
-            # Calculate cosine similarity scores
-            import numpy as np
-            query_np = np.array(query_vector)
-            query_norm = np.linalg.norm(query_np)
-
-            scored_products = []
-            for point in points:
-                product_vector = np.array(point.vector)
-                product_norm = np.linalg.norm(product_vector)
-
-                if query_norm > 0 and product_norm > 0:
-                    score = np.dot(query_np, product_vector) / (query_norm * product_norm)
-                else:
-                    score = 0.0
-
-                if score >= score_threshold:
-                    scored_products.append({
-                        **point.payload,
-                        'score': float(score)
-                    })
-
-            # Sort by score descending
-            scored_products.sort(key=lambda x: x['score'], reverse=True)
-
-            # Return top_k results
-            products = scored_products[:top_k]
+            # Sort by score descending (already sorted by search, but keeping it for safety if needed, 
+            # but we use the correct variable name)
+            products.sort(key=lambda x: x['score'], reverse=True)
 
             logger.info(f"Found {len(products)} products matching query")
             return products
@@ -379,7 +385,7 @@ class QdrantManager:
     def upsert_user(self, user_data: Dict[str, Any]):
         """Insert or update user profile"""
         point = PointStruct(
-            id=hash(user_data['user_id']) & 0x7FFFFFFF,  # Convert string to positive int
+            id=_stable_point_id(user_data['user_id']),
             vector=user_data['preference_vector'],
             payload={
                 'user_id': user_data['user_id'],
@@ -448,7 +454,7 @@ class QdrantManager:
         """Insert financial knowledge base chunks"""
         points = [
             PointStruct(
-                id=hash(rule['chunk_id']) & 0x7FFFFFFF,  # Convert string to positive int
+                id=_stable_point_id(rule['chunk_id']),
                 vector=rule['embedding'],
                 payload={
                     'chunk_id': rule['chunk_id'],
@@ -521,19 +527,37 @@ class QdrantManager:
     # TRANSACTIONS COLLECTION
     # ========================================================================
 
-    def log_transaction(self, transaction: Dict[str, Any]):
-        """Log user interaction/purchase"""
+    def log_transaction(self, transaction: Optional[Dict[str, Any]] = None, **kwargs):
+        """Log user interaction/purchase.
+
+        Accepts either a `transaction` dict or keyword arguments. `transaction_id`
+        is generated if not provided. `embedding` is optional — a zero vector is
+        used when absent (interactions without query context).
+        """
+        data = dict(transaction) if transaction else {}
+        data.update(kwargs)
+
+        transaction_id = data.get('transaction_id') or _make_transaction_id(
+            data.get('user_id', ''),
+            data.get('product_id', ''),
+            data.get('timestamp', ''),
+            data.get('action', '')
+        )
+        embedding = data.get('embedding') or [0.0] * self.embedding_dim
+
         point = PointStruct(
-            id=hash(transaction['transaction_id']) & 0x7FFFFFFF,  # Convert string to positive int
-            vector=transaction['embedding'],
+            id=_stable_point_id(transaction_id),
+            vector=embedding,
             payload={
-                'transaction_id': transaction['transaction_id'],
-                'user_id': transaction['user_id'],
-                'product_id': transaction['product_id'],
-                'action': transaction['action'],
-                'timestamp': transaction['timestamp'],
-                'rating': transaction.get('rating'),
-                'additional_data': transaction.get('additional_data', {})
+                'transaction_id': transaction_id,
+                'user_id': data.get('user_id'),
+                'product_id': data.get('product_id'),
+                'action': data.get('action'),
+                'query': data.get('query'),
+                'reward': data.get('reward'),
+                'timestamp': data.get('timestamp'),
+                'rating': data.get('rating'),
+                'additional_data': data.get('additional_data', {})
             }
         )
 
@@ -541,6 +565,9 @@ class QdrantManager:
             collection_name=settings.qdrant_collection_transactions,
             points=[point]
         )
+
+    # Backwards-compatible alias used by some endpoints
+    store_transaction = log_transaction
 
     def get_user_transactions(
         self,

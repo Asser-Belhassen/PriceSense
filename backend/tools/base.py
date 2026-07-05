@@ -50,11 +50,10 @@ class ToolInput(BaseModel):
     All tool-specific input schemas should inherit from this.
     Provides Pydantic validation and type safety.
     """
-    class Config:
-        # Allow extra fields for flexibility
-        extra = "allow"
-        # Use enum values for serialization
-        use_enum_values = True
+    model_config = {
+        "extra": "allow",
+        "use_enum_values": True,
+    }
 
 
 class ToolOutput(BaseModel):
@@ -81,9 +80,9 @@ class ToolOutput(BaseModel):
         description="Tool output data"
     )
 
-    class Config:
-        # Allow serialization of complex types
-        arbitrary_types_allowed = True
+    model_config = {
+        "arbitrary_types_allowed": True,
+    }
 
 
 # ============================================================================

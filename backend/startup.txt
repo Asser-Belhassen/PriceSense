@@ -1,0 +1,44 @@
+2026-03-28 10:00:05,886 - main - INFO - Configuration loaded successfully
+INFO:     Started server process [1888]
+INFO:     Waiting for application startup.
+2026-03-28 10:00:05,918 - main - INFO - ================================================================================
+2026-03-28 10:00:05,918 - main - INFO - \U0001f680 PriceSense API Starting Up
+2026-03-28 10:00:05,919 - main - INFO - ================================================================================
+2026-03-28 10:00:06,763 - main - INFO - Qdrant client loaded successfully
+2026-03-28 10:00:06,774 - httpx - INFO - HTTP Request: GET http://localhost:6333/collections "HTTP/1.1 200 OK"
+2026-03-28 10:00:06,775 - main - INFO - \u2705 Qdrant connected: 4 collections
+2026-03-28 10:00:06,817 - main - INFO - \u2705 Redis connected
+2026-03-28 10:00:10,932 - core.embeddings - INFO - Loading CLIP model ViT-B/32...
+2026-03-28 10:00:10,933 - core.embeddings - INFO - Using device: cpu
+2026-03-28 10:00:15,831 - core.embeddings - INFO - \u2705 Model loaded successfully on cpu
+2026-03-28 10:00:15,837 - core.embeddings - INFO - Loading CLIP model ViT-B/32...
+2026-03-28 10:00:15,837 - core.embeddings - INFO - Using device: cpu
+2026-03-28 10:00:21,432 - core.embeddings - INFO - \u2705 Model loaded successfully on cpu
+2026-03-28 10:00:21,432 - agents.agent2_financial - INFO - Financial Analyzer Agent initialized
+2026-03-28 10:00:21,434 - agents.agent2_5_pathfinder - INFO - Budget Pathfinder Agent initialized
+2026-03-28 10:00:21,436 - agents.agent3_recommender - INFO - Smart Recommender Agent initialized with MCP tools
+2026-03-28 10:00:26,481 - agents.agent4_explainer - INFO - \u2705 Gemini LLM initialized: gemini-2.5-flash
+2026-03-28 10:00:26,482 - agents.agent4_explainer - INFO - Explainer Agent initialized with contract enforcement
+2026-03-28 10:00:26,482 - agents.agent4_explainer - INFO - Explainer Agent initialized with contract enforcement
+2026-03-28 10:00:26,482 - agents.agent4_explainer - INFO - \u2705 Agent 4 contracts validated
+2026-03-28 10:00:26,482 - main - INFO - LangGraph workflow loaded successfully
+2026-03-28 10:00:26,482 - main - INFO - \u2705 LangGraph workflow loaded
+2026-03-28 10:00:28,632 - ml.thompson_sampling - INFO - Thompson Sampling Engine initialized with in-memory storage
+2026-03-28 10:00:28,632 - main - INFO - \u2705 Thompson Sampling initialized: 0 products tracked
+2026-03-28 10:00:28,632 - main - INFO - 
+2026-03-28 10:00:28,632 - main - INFO - \u2728 FEATURES:
+2026-03-28 10:00:28,632 - main - INFO -   • 3-tier complexity routing (FAST/SMART/DEEP)
+2026-03-28 10:00:28,632 - main - INFO -   • Thompson Sampling reinforcement learning
+2026-03-28 10:00:28,632 - main - INFO -   • Multimodal search (text + image) with CLIP embeddings
+2026-03-28 10:00:28,633 - main - INFO -   • Financial affordability analysis with DTI/PTI calculations
+2026-03-28 10:00:28,633 - main - INFO -   • Gemini 2.0 Flash explanations with 7-check fact verification
+2026-03-28 10:00:28,633 - main - INFO -   • Budget pathfinding with savings/financing alternatives
+2026-03-28 10:00:28,633 - main - INFO - ================================================================================
+2026-03-28 10:00:28,634 - main - INFO - \U0001f4e1 API running at: http://localhost:8000
+2026-03-28 10:00:28,634 - main - INFO - \U0001f4da Docs available at: http://localhost:8000/api/docs
+2026-03-28 10:00:28,634 - main - INFO - ================================================================================
+INFO:     Application startup complete.
+ERROR:    [Errno 10048] error while attempting to bind on address ('0.0.0.0', 8000): une seule utilisation de chaque adresse de socket (protocole/adresse réseau/port) est habituellement autorisée
+INFO:     Waiting for application shutdown.
+2026-03-28 10:00:28,635 - main - INFO - \U0001f6d1 PriceSense API Shutting Down
+INFO:     Application shutdown complete.

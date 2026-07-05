@@ -43,27 +43,22 @@ class AgentStep(BaseModel):
     
     # Errors
     error: Optional[str] = None
-    
-    class Config:
-        json_schema_extra = {
+
+    model_config = {
+        "json_schema_extra": {
             "example": {
                 "agent": "financial",
                 "started_at": "2024-01-15T10:30:00Z",
                 "completed_at": "2024-01-15T10:30:00.042Z",
                 "duration_ms": 42,
-                "input": {
-                    "product_price": 299.99,
-                    "user_income": 5000
-                },
-                "output": {
-                    "affordability_score": 78,
-                    "dti_impact": 0.02
-                },
+                "input": {"product_price": 299.99, "user_income": 5000},
+                "output": {"affordability_score": 78, "dti_impact": 0.02},
                 "decision": "APPROVE",
                 "decision_reason": "Within safe spending limits",
-                "confidence": 0.92
+                "confidence": 0.92,
             }
         }
+    }
 
 
 class DiscoveryAgentOutput(BaseModel):
@@ -131,9 +126,9 @@ class AgentTrace(BaseModel):
     # Request context
     original_query: str
     applied_filters: dict
-    
-    class Config:
-        json_schema_extra = {
+
+    model_config = {
+        "json_schema_extra": {
             "example": {
                 "trace_id": "550e8400-e29b-41d4-a716-446655440000",
                 "request_id": "req_abc123",
@@ -146,9 +141,10 @@ class AgentTrace(BaseModel):
                 "products_returned": 15,
                 "alternatives_returned": 3,
                 "original_query": "wireless headphones",
-                "applied_filters": {"max_price": 300}
+                "applied_filters": {"max_price": 300},
             }
         }
+    }
 
 
 class TraceListResponse(BaseModel):

@@ -1,41 +1,48 @@
-fastapi==0.109.0
-uvicorn[standard]==0.27.0
-pydantic==2.5.3
-pydantic-settings==2.1.0
+# Core Framework
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
 
 # Security
-python-jose[cryptography]==3.3.0
-passlib[bcrypt]==1.7.4
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
 
 # AI & ML
-openai-clip==1.0.1
-torch>=2.3.0
-torchvision>=0.17.0
-transformers==4.36.2
-sentence-transformers==2.3.1
-# DO NOT use google-generativeai - deprecated by Google
+torch>=2.1.0
+torchvision>=0.16.0
+transformers>=4.36.0
+sentence-transformers>=2.3.0
+# google-genai for Gemini 2.5 Flash
 google-genai>=0.2.0
-langchain==0.1.4
-langchain-google-genai==0.0.6
-langgraph==0.0.20
+langchain>=0.1.0
+langchain-core>=0.1.0
+langchain-google-genai>=0.0.6
+langgraph>=0.0.20
 
 # Vector DB & Cache
-qdrant-client==1.7.3
-redis==5.0.1
+qdrant-client>=1.7.0
+redis>=5.0.0
 
 # Data Processing
-numpy==1.24.3
-pandas==2.1.4
-scikit-learn==1.4.0
-chonkie==0.0.3
+numpy>=1.24.0
+pandas>=2.1.0
+scikit-learn>=1.8.0   # pinned: joblib artifacts trained with 1.8; 1.7 errors at predict_proba time
 
 # RAG & Evaluation
-ragas==0.1.1
-datasets==2.16.1
+ragas>=0.1.0
+datasets>=2.14.0
 
 # Utilities
-python-dotenv==1.0.0
-python-multipart==0.0.6
-pillow==10.2.0
-httpx==0.26.0
-aiofiles==23.2.1
+python-dotenv>=1.0.0
+python-multipart>=0.0.6
+Pillow>=10.0.0
+httpx>=0.26.0
+aiofiles>=23.2.0
+
+# Monitoring / Observability
+prometheus-client>=0.19.0
+prometheus-fastapi-instrumentator>=7.0.0
+sentry-sdk[fastapi]>=2.0.0
+python-json-logger>=2.0.7
+email-validator>=2.2.0  # needed by pydantic EmailStr (used in api/auth_router.py)

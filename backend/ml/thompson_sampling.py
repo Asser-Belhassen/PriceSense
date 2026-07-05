@@ -1,4 +1,4 @@
-from typing import Dict, List, Tuple
+from typing import Dict, List, Tuple, Optional
 import threading
 import logging
 from scipy.stats import beta
@@ -11,6 +11,12 @@ except ImportError:
     # Fallback for different import contexts
     from core.config import settings
 
+# Redis-backed persistence — degrades to in-memory if Redis is unreachable.
+try:
+    from core.redis_client import redis_manager as _redis_manager
+except Exception:
+    _redis_manager = None
+
 # Setup logging
 log = logging.getLogger(__name__)
 
@@ -18,27 +24,82 @@ log = logging.getLogger(__name__)
 class ThompsonSamplingEngine:
 
 
-    def __init__(self):
+    def __init__(self, redis_manager=None):
 
         self.params_store: Dict[str, Dict[str, float]] = {}
         self.lock = threading.Lock()
-        log.info("Thompson Sampling Engine initialized with in-memory storage")
+        # Allow injection for tests; default to module-level singleton.
+        self._redis = redis_manager if redis_manager is not None else _redis_manager
+        if self._redis is not None:
+            log.info("Thompson Sampling Engine initialized with Redis-backed persistence")
+        else:
+            log.info("Thompson Sampling Engine initialized with in-memory storage (no Redis)")
+
+    def _load_from_redis(self, product_id: str) -> Optional[Dict[str, float]]:
+        """Best-effort read from Redis. Returns None on any failure."""
+        if self._redis is None:
+            return None
+        try:
+            params = self._redis.get_thompson_params(product_id)
+            if not params:
+                return None
+            return {
+                "alpha": float(params.get("alpha", settings.thompson_alpha_init)),
+                "beta": float(params.get("beta", settings.thompson_beta_init)),
+                "total_interactions": int(params.get("total_interactions", 0)),
+            }
+        except Exception as e:
+            log.debug(f"Redis load failed for {product_id}: {e}")
+            return None
+
+    def _persist_to_redis(self, product_id: str, params: Dict[str, float]) -> None:
+        """Best-effort write-through to Redis."""
+        if self._redis is None:
+            return
+        try:
+            # set_thompson_params writes a JSON blob with computed conversion_rate.
+            # total_interactions is appended on top so we can recover it on reload.
+            self._redis.set_thompson_params(
+                product_id,
+                alpha=float(params["alpha"]),
+                beta=float(params["beta"]),
+            )
+            # Persist total_interactions in a separate key (counter is cheap).
+            self._redis.client.set(
+                f"thompson_interactions:{product_id}",
+                int(params.get("total_interactions", 0)),
+            )
+        except Exception as e:
+            log.debug(f"Redis write failed for {product_id}: {e}")
 
     def get_params(self, product_id: str) -> Dict[str, float]:
 
         with self.lock:
             if product_id not in self.params_store:
-                # Initialize new product with uniform prior (unbiased)
-                self.params_store[product_id] = {
-                    "alpha": settings.thompson_alpha_init,
-                    "beta": settings.thompson_beta_init,
-                    "total_interactions": 0
-                }
-                log.debug(
-                    f"Initialized new product {product_id} with "
-                    f"α={settings.thompson_alpha_init}, "
-                    f"β={settings.thompson_beta_init}"
-                )
+                # Try Redis hydration before falling back to fresh priors.
+                hydrated = self._load_from_redis(product_id)
+                if hydrated is not None:
+                    # Recover total_interactions from sidecar key (best-effort)
+                    if self._redis is not None:
+                        try:
+                            raw = self._redis.client.get(f"thompson_interactions:{product_id}")
+                            hydrated["total_interactions"] = int(raw) if raw else hydrated["total_interactions"]
+                        except Exception:
+                            pass
+                    self.params_store[product_id] = hydrated
+                    log.debug(f"Hydrated {product_id} from Redis: {hydrated}")
+                else:
+                    # Initialize new product with uniform prior (unbiased)
+                    self.params_store[product_id] = {
+                        "alpha": settings.thompson_alpha_init,
+                        "beta": settings.thompson_beta_init,
+                        "total_interactions": 0
+                    }
+                    log.debug(
+                        f"Initialized new product {product_id} with "
+                        f"α={settings.thompson_alpha_init}, "
+                        f"β={settings.thompson_beta_init}"
+                    )
 
             params = self.params_store[product_id].copy()
 
@@ -224,11 +285,15 @@ class ThompsonSamplingEngine:
             # Increment total interactions
             self.params_store[product_id]["total_interactions"] += 1
 
-            # Get updated values for logging
-            alpha = self.params_store[product_id]["alpha"]
-            beta_val = self.params_store[product_id]["beta"]
-            total = self.params_store[product_id]["total_interactions"]
+            # Snapshot for write-through (avoid holding the lock through Redis I/O).
+            snapshot = dict(self.params_store[product_id])
 
+        # Write-through to Redis outside the lock.
+        self._persist_to_redis(product_id, snapshot)
+
+        alpha = snapshot["alpha"]
+        beta_val = snapshot["beta"]
+        total = snapshot["total_interactions"]
         log.info(
             f"Updated {product_id}: action={action}, weight={weight:+.1f}, "
             f"α={alpha:.2f}, β={beta_val:.2f}, interactions={total}"

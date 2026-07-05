@@ -72,9 +72,8 @@ class UserResponse(BaseModel):
     role: UserRole
     created_at: datetime
     has_profile: bool
-    
-    class Config:
-        from_attributes = True
+
+    model_config = {"from_attributes": True}
 
 
 class AuthenticatedUser(BaseModel):

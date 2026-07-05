@@ -46,6 +46,13 @@ except ImportError:
     redis_manager = None
     REDIS_AVAILABLE = False
 
+try:
+    from collaborative_filtering import CollaborativeFilter
+    COLLAB_AVAILABLE = True
+except ImportError:
+    CollaborativeFilter = None
+    COLLAB_AVAILABLE = False
+
 from core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -75,11 +82,14 @@ class SmartRecommenderAgent:
     def __init__(self):
         self.epsilon = 0.15  # 15% exploration rate
 
-        # 🔒 SCORE CONTRACT: These weights are LOCKED
+        # 🔒 SCORE CONTRACT: These weights are LOCKED (sum to 1.0)
         self.thompson_weight = 0.4
-        self.financial_weight = 0.3  # Uses Agent 2's financial_score
+        self.financial_weight = 0.3
         self.ragas_weight = 0.2
-        self.diversity_weight = 0.1
+        self.collaborative_weight = 0.1  # Replaces unused diversity slot in composite
+
+        # Collaborative filter (singleton)
+        self._collab = CollaborativeFilter() if COLLAB_AVAILABLE else None
 
         logger.info("Smart Recommender Agent initialized with MCP tools")
 
@@ -121,6 +131,9 @@ class SmartRecommenderAgent:
             scored_products = []
             user_profile = state.get('user_profile')
 
+            # Pre-load collaborative filtering context once (avoids N Qdrant calls)
+            collab_ctx = self._load_collab_context(user_profile)
+
             for item in affordable_products:
                 product = item['product']
                 product_id = product.product_id if hasattr(product, 'product_id') else product['product_id']
@@ -130,32 +143,36 @@ class SmartRecommenderAgent:
 
                 # 🔒 CONTRACT: All scores MUST be normalized to 0.0-1.0 before weighting
                 scores = {
-                    'thompson': thompson_scores.get(product_id, 50.0) / 100.0,  # Normalize 0-100 → 0.0-1.0
-                    'financial': financial_score,  # Already 0.0-1.0 from Agent 2
+                    'thompson': thompson_scores.get(product_id, 50.0) / 100.0,
+                    'financial': financial_score,
                     'ragas': self._calculate_ragas_score(
                         product=product,
                         query=state['query']
-                    ) / 100.0,  # Normalize 0-100 → 0.0-1.0
-                    'diversity': 0.0  # Applied later
+                    ) / 100.0,
+                    'collaborative': self._calculate_collaborative_score(
+                        product=product,
+                        ctx=collab_ctx
+                    ) / 100.0,
                 }
 
-                # Calculate composite score (all components 0.0-1.0)
-                # 🔒 CONTRACT: Weights are LOCKED (0.4 + 0.3 + 0.2 + 0.1 = 1.0)
+                # Composite (weights locked, sum = 1.0)
                 composite_score = (
                     scores['thompson'] * self.thompson_weight +
                     scores['financial'] * self.financial_weight +
-                    scores['ragas'] * self.ragas_weight
+                    scores['ragas'] * self.ragas_weight +
+                    scores['collaborative'] * self.collaborative_weight
                 )
 
                 scored_products.append({
                     'product': product,
                     'affordability': item['affordability'],
                     'financial_score': financial_score,
-                    'thompson_score': scores['thompson'] * 100.0,  # Store as 0-100 for display
-                    'ragas_score': scores['ragas'] * 100.0,  # Store as 0-100 for display
-                    'composite_score': composite_score,  # Normalized 0.0-1.0
+                    'thompson_score': scores['thompson'] * 100.0,
+                    'ragas_score': scores['ragas'] * 100.0,
+                    'collaborative_score': scores['collaborative'] * 100.0,
+                    'composite_score': composite_score,
                     'diversity_bonus': 0.0,
-                    'final_score': composite_score  # Normalized 0.0-1.0
+                    'final_score': composite_score
                 })
 
             # Step 3: Apply diversity injection (epsilon-greedy) if user profile available
@@ -185,11 +202,12 @@ class SmartRecommenderAgent:
                     'rank': rank,
                     'product': product,
                     'scores': {
-                        'thompson': item['thompson_score'],  # Display as 0-100
-                        'ragas': item['ragas_score'],  # Display as 0-100
+                        'thompson': item['thompson_score'],
+                        'ragas': item['ragas_score'],
+                        'collaborative': item.get('collaborative_score', 0.0),
                         'diversity_bonus': item['diversity_bonus'],
-                        'composite': item['composite_score'] * 100.0,  # Display as 0-100
-                        'financial': item['financial_score']  # Display as 0.0-1.0 (contract)
+                        'composite': item['composite_score'] * 100.0,
+                        'financial': item['financial_score']
                     },
                     'final_score': item['final_score'] * 100.0,  # Display as 0-100
                     'affordability': item['affordability'],
@@ -256,49 +274,150 @@ class SmartRecommenderAgent:
             # Return uniform scores (50.0) on error - never crash Agent 3
             return {product_id: 50.0 for product_id in product_ids}
 
+    def _load_collab_context(self, user_profile: Optional[Any]) -> Optional[Dict[str, Any]]:
+        """Pull user vectors + purchase history from Qdrant once per request.
+
+        Returns None when collaborative filtering can't run (no profile,
+        no Qdrant, or cold-start with no transactions).
+        """
+        if not (self._collab and QDRANT_AVAILABLE and qdrant_manager and user_profile):
+            return None
+
+        user_id = getattr(user_profile, 'user_id', None)
+        if not user_id:
+            return None
+
+        try:
+            # Pull current user's embedding
+            user_vec = self._fetch_user_vector(user_id)
+            if user_vec is None:
+                return None
+
+            # Pull a sample of other users and their purchase history.
+            # Kept small (top 50) to bound latency.
+            all_user_vectors, purchase_history = self._fetch_users_and_history(
+                exclude_user_id=user_id, limit=50
+            )
+            if not all_user_vectors or not purchase_history:
+                return None
+
+            return {
+                'user_vector': user_vec,
+                'all_user_vectors': all_user_vectors,
+                'purchase_history': purchase_history,
+            }
+        except Exception as e:
+            logger.warning(f"Collab context unavailable: {e}")
+            return None
+
+    def _fetch_user_vector(self, user_id: str) -> Optional[List[float]]:
+        """Retrieve a user's embedding from Qdrant users collection."""
+        try:
+            point_id = self._stable_id(user_id)
+            points = qdrant_manager.client.retrieve(
+                collection_name=settings.qdrant_collection_users,
+                ids=[point_id],
+                with_vectors=True,
+                with_payload=False,
+            )
+            if points and points[0].vector:
+                vec = points[0].vector
+                return list(vec.values())[0] if isinstance(vec, dict) else list(vec)
+        except Exception as e:
+            logger.debug(f"User vector fetch failed for {user_id}: {e}")
+        return None
+
+    def _fetch_users_and_history(
+        self, exclude_user_id: str, limit: int
+    ) -> Tuple[Dict[str, List[float]], Dict[str, List[str]]]:
+        """Fetch a bounded set of (user_id → vector) and (user_id → product_ids)."""
+        user_vectors: Dict[str, List[float]] = {}
+        try:
+            scroll_result = qdrant_manager.client.scroll(
+                collection_name=settings.qdrant_collection_users,
+                limit=limit,
+                with_vectors=True,
+                with_payload=True,
+            )
+            for point in scroll_result[0]:
+                uid = point.payload.get('user_id') if point.payload else None
+                if not uid or uid == exclude_user_id:
+                    continue
+                vec = point.vector
+                if vec is None:
+                    continue
+                user_vectors[uid] = list(vec.values())[0] if isinstance(vec, dict) else list(vec)
+        except Exception as e:
+            logger.debug(f"User scroll failed: {e}")
+            return {}, {}
+
+        purchase_history: Dict[str, List[str]] = {}
+        for uid in user_vectors:
+            try:
+                txns = qdrant_manager.get_user_transactions(uid, action='purchase')
+                pids = [t.get('product_id') for t in txns if t.get('product_id')]
+                if pids:
+                    purchase_history[uid] = pids
+            except Exception:
+                continue
+
+        return user_vectors, purchase_history
+
+    @staticmethod
+    def _stable_id(key: str) -> int:
+        import hashlib
+        return int(hashlib.sha1(str(key).encode('utf-8')).hexdigest()[:15], 16)
+
     def _calculate_collaborative_score(
         self,
         product: Any,
-        user_profile: UserProfile
+        ctx: Optional[Dict[str, Any]]
     ) -> float:
+        """Collaborative filtering score for a product, 0-100.
+
+        Returns 50.0 (neutral) when context is unavailable so cold-start users
+        aren't penalized.
         """
-        Collaborative filtering score based on similar users.
-
-        TODO: Implement collaborative filtering logic.
-        For MVP, return neutral score.
-
-        Args:
-            product: Product to score
-            user_profile: Current user profile
-
-        Returns:
-            Collaborative score 0-100 (currently 0.0 - placeholder)
-        """
-        # Placeholder for future implementation
-        # Will use user similarity and purchase history
-        return 0.0
+        if not ctx or not self._collab:
+            return 50.0
+        try:
+            product_id = product.product_id if hasattr(product, 'product_id') else product['product_id']
+            return float(self._collab.calculate_product_score_for_user(
+                product_id=product_id,
+                user_vector=ctx['user_vector'],
+                all_user_vectors=ctx['all_user_vectors'],
+                purchase_history=ctx['purchase_history'],
+            ))
+        except Exception as e:
+            logger.debug(f"Collab score failed for product: {e}")
+            return 50.0
 
     def _calculate_ragas_score(
         self,
         product: Any,
         query: str
     ) -> float:
+        """RAGAS-style query-product relevancy, 0-100.
+
+        Uses the cosine similarity already computed by Qdrant during Agent 1's
+        vector search (stored as `similarity_score` on the Product object).
+        This is what RAGAS `answer_relevancy` measures over embeddings, without
+        the per-product LLM call latency that the full RAGAS pipeline imposes.
         """
-        RAGAS relevancy score - how well product matches query.
+        sim = getattr(product, 'similarity_score', None)
+        if sim is None and isinstance(product, dict):
+            sim = product.get('similarity_score') or product.get('score')
+        if sim is None:
+            return 50.0  # Neutral when relevancy signal is missing
 
-        TODO: Implement RAGAS-based relevancy scoring.
-        For MVP, return neutral score.
+        try:
+            sim = float(sim)
+        except (TypeError, ValueError):
+            return 50.0
 
-        Args:
-            product: Product to score
-            query: User search query
-
-        Returns:
-            RAGAS relevancy score 0-100 (currently 50.0 - placeholder)
-        """
-        # Placeholder for future RAGAS implementation
-        # Will use query-product relevancy metrics
-        return 50.0
+        # Cosine similarity from Qdrant is already in [0, 1]; clip and scale.
+        sim = max(0.0, min(1.0, sim))
+        return sim * 100.0
 
     def _apply_diversity_injection(
         self,
@@ -450,7 +569,7 @@ class SmartRecommenderAgent:
             reasons.append("✅ Popular choice (high engagement)")
 
         # Collaborative filtering
-        if scores['collaborative_score'] > 60:
+        if scores.get('collaborative_score', 0) > 60:
             reasons.append("✅ Similar users love this")
 
         # RAGAS relevancy

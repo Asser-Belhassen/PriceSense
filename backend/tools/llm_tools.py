@@ -34,7 +34,7 @@ Usage Example:
 """
 
 from typing import Dict, Any, List, Optional
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator
 from .base import BaseTool, ToolInput, ToolOutput
 import logging
 
@@ -63,7 +63,8 @@ class ExplanationGenerationInput(ToolInput):
         description="Product rank in recommendation list (1-based)"
     )
 
-    @validator('context')
+    @field_validator('context')
+    @classmethod
     def validate_context_keys(cls, v):
         """Ensure context has required keys"""
         required_keys = ["product", "affordability", "financial_standing"]
@@ -516,7 +517,7 @@ class RAGASEvaluationInput(ToolInput):
     contexts: List[str] = Field(
         ...,
         description="Retrieved context documents (RAG)",
-        min_items=1
+        min_length=1
     )
     ground_truth: Optional[str] = Field(
         default=None,

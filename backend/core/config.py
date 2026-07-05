@@ -1,12 +1,20 @@
 """
 Configuration settings for PriceSense
 """
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables"""
+
+    # Pydantic v2 settings configuration. `env_file` is set dynamically below
+    # after a runtime search across likely locations.
+    model_config = SettingsConfigDict(
+        env_file=None,
+        case_sensitive=False,
+        extra="ignore",
+    )
 
     # API Keys
     google_api_key: Optional[str] = None  # Only required for Agent 4 (Explainer)
@@ -25,7 +33,11 @@ class Settings(BaseSettings):
     redis_host: str = "localhost"
     redis_port: int = 6379
     redis_db: int = 0
+    redis_password: Optional[str] = None
     redis_cache_ttl: int = 3600  # 1 hour
+
+    # Qdrant API key (set when running Qdrant with --service.api-key)
+    qdrant_api_key: Optional[str] = None
 
     # Embedding Configuration
     embedding_model: str = "openai/clip-vit-base-patch32"
@@ -82,6 +94,33 @@ class Settings(BaseSettings):
     backend_port: int = 8000
     backend_url: Optional[str] = None
 
+    # CORS — comma-separated origins, e.g. "http://localhost:3000,https://app.example.com".
+    # Wildcard "*" is allowed only when credentials are disabled (CORS spec).
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    cors_allow_credentials: bool = True
+
+    # Request limits (security)
+    max_request_body_bytes: int = 10 * 1024 * 1024  # 10 MB — covers image uploads
+    rate_limit_per_minute: int = 60                 # per-IP, per-endpoint
+    rate_limit_enabled: bool = True
+    # Multi-worker safe Redis rate limiter (preferred when Redis is available).
+    # Falls back to the in-memory sliding window if Redis can't be reached.
+    rate_limit_backend: str = "redis"  # "redis" | "memory"
+
+    # Observability
+    log_format: str = "text"            # "text" | "json"
+    log_level: str = "INFO"
+    metrics_enabled: bool = True
+    sentry_dsn: Optional[str] = None
+    sentry_env: str = "development"
+
+    @property
+    def cors_origin_list(self) -> list:
+        raw = (self.cors_origins or "").strip()
+        if raw == "*":
+            return ["*"]
+        return [o.strip() for o in raw.split(",") if o.strip()]
+
     @property
     def signal_weights(self) -> dict:
         """
@@ -99,13 +138,6 @@ class Settings(BaseSettings):
             "remove_from_cart": self.signal_weight_remove_from_cart,
             "return": self.signal_weight_return,
         }
-
-    class Config:
-        # Try multiple .env locations to support different run contexts
-        env_file = None  # Will be set dynamically
-        case_sensitive = False
-        extra = "ignore"  # Ignore extra fields in .env
-
 
 # Global settings instance
 # Try to find .env file in multiple locations

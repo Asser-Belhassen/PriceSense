@@ -31,7 +31,7 @@ Usage Example:
 """
 
 from typing import List, Dict, Any, Optional
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator
 from .base import BaseTool, ToolInput, ToolOutput
 import logging
 
@@ -55,8 +55,8 @@ class ProductSearchInput(ToolInput):
     query_vector: List[float] = Field(
         ...,
         description="512-dimensional CLIP embedding vector",
-        min_items=512,
-        max_items=512
+        min_length=512,
+        max_length=512
     )
     top_k: int = Field(
         default=50,
@@ -75,7 +75,8 @@ class ProductSearchInput(ToolInput):
         description="Minimum similarity score threshold"
     )
 
-    @validator('query_vector')
+    @field_validator('query_vector')
+    @classmethod
     def validate_vector_dimension(cls, v):
         """Ensure vector is 512-dimensional"""
         if len(v) != 512:
@@ -154,11 +155,11 @@ class QdrantSearchProductsTool(BaseTool):
                 score_threshold=input_data.score_threshold
             )
 
-            # Convert Qdrant points to product dicts
+            # search_products() already returns list of dicts with 'score' key
             products = []
-            for point in search_results:
-                product = dict(point.payload)  # Copy payload
-                product['similarity_score'] = float(point.score)  # Add score
+            for product_dict in search_results:
+                product = dict(product_dict)
+                product['similarity_score'] = product.get('score', 0.0)
                 products.append(product)
 
             logger.info(f"Found {len(products)} products matching criteria")
@@ -279,13 +280,14 @@ class QdrantRetrieveFinancialRulesTool(BaseTool):
             embedder = MultimodalEmbedder()
             context_embedding = embedder.embed_text(input_data.context)
 
-            # Search financial_kb collection
-            search_results = qdrant_manager.client.search(
+            # Search financial_kb collection (query_points replaces removed .search() in v1.17+)
+            query_response = qdrant_manager.client.query_points(
                 collection_name="financial_kb",
-                query_vector=context_embedding.tolist(),
+                query=context_embedding.tolist(),
                 limit=input_data.limit,
                 score_threshold=input_data.score_threshold
             )
+            search_results = query_response.points
 
             # Extract rule information
             rules = []
@@ -335,8 +337,8 @@ class SimilarUsersInput(ToolInput):
     user_vector: List[float] = Field(
         ...,
         description="512-dimensional user preference vector",
-        min_items=512,
-        max_items=512
+        min_length=512,
+        max_length=512
     )
     limit: int = Field(
         default=10,
@@ -351,7 +353,8 @@ class SimilarUsersInput(ToolInput):
         description="Minimum similarity score threshold"
     )
 
-    @validator('user_vector')
+    @field_validator('user_vector')
+    @classmethod
     def validate_vector_dimension(cls, v):
         """Ensure vector is 512-dimensional"""
         if len(v) != 512:
@@ -420,13 +423,14 @@ class QdrantFindSimilarUsersTool(BaseTool):
                 f"threshold={input_data.score_threshold}"
             )
 
-            # Search users collection
-            search_results = qdrant_manager.client.search(
+            # Search users collection (query_points replaces removed .search() in v1.17+)
+            query_response = qdrant_manager.client.query_points(
                 collection_name="users",
-                query_vector=input_data.user_vector,
+                query=input_data.user_vector,
                 limit=input_data.limit,
                 score_threshold=input_data.score_threshold
             )
+            search_results = query_response.points
 
             # Extract user data
             similar_users = []
