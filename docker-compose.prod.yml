@@ -1,0 +1,27 @@
+# Production overlay for docker-compose.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Differences from the dev compose:
+#   * Frontend is built from Dockerfile.frontend (standalone `next start`)
+#     instead of the dev-mode Dockerfile.dev.
+#   * No source bind-mounts — the image ships immutable.
+#   * NODE_ENV=production
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    volumes: []
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_BACKEND_HOST=http://backend:8000
+
+  backend:
+    environment:
+      - LOG_FORMAT=json
+      - LOG_LEVEL=INFO
+      - METRICS_ENABLED=true
+      - RATE_LIMIT_BACKEND=redis
+      # Set SENTRY_DSN in your runtime env (or a vault-injected file) to enable.

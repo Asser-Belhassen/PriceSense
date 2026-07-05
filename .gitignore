@@ -1,20 +1,17 @@
+# ============================================================================
 # Python
+# ============================================================================
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 .Python
-env/
-venv/
-ENV/
 build/
 develop-eggs/
 dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
 parts/
 sdist/
 var/
@@ -22,38 +19,105 @@ wheels/
 *.egg-info/
 .installed.cfg
 *.egg
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-# Environment
+# ============================================================================
+# Environments (Python)
+# ============================================================================
 .env
-.venv
+.env.local
+.env.*.local
+env/
+venv/
+ENV/
+.venv/
+.venv.old-cpu/
 
+# ============================================================================
+# Node / Next.js
+# ============================================================================
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+.eslintcache
+.pnpm-store/
+
+# ============================================================================
+# ML caches (téléchargeables)
+# ============================================================================
+.hf_cache/
+.cache/
+huggingface_hub/
+transformers/
+~/.cache/
+
+# ============================================================================
+# Données runtime (Docker volumes locaux, non push)
+# ============================================================================
+data/qdrant_storage/
+data/redis_data/
+data/brainexe.db
+
+# ============================================================================
+# Datasets bruts + traités (peut peser plusieurs GB)
+# Le code du pipeline les regénère depuis les .jsonl.gz sources.
+# ============================================================================
+data/raw/
+data/processed/
+data/features/
+
+# ============================================================================
+# Artefacts modèles binaires
+# GitHub limite les fichiers à 100 MB — les .joblib > 100 MB + les
+# checkpoints HF (distilbert_*) ne rentrent pas de toute façon.
+# À publier via GitHub Releases si besoin.
+# ============================================================================
+data/models/*.joblib
+data/models/distilbert_finetuned/
+data/models/distilbert_lora/
+data/models/distilbert_multiclass/
+data/monitoring/
+
+# Les .json (results, meta) et .md (reports) restent trackés :
+!data/models/*.json
+!data/models/*.md
+!data/models/*.png
+
+# ============================================================================
 # IDEs
+# ============================================================================
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
 
-# Data
-data/
-*.db
-*.sqlite
-
-# Docker
-*.log
-
+# ============================================================================
 # OS
+# ============================================================================
 .DS_Store
 Thumbs.db
 
-# Jupyter
-.ipynb_checkpoints/
-*.ipynb
-
-# Models & Embeddings Cache
-models/
-.cache/
-
-# Debug and temporary files
+# ============================================================================
+# Logs & temp
+# ============================================================================
+*.log
+backend_log.txt
+build_output.log
+output.json
 verify_debug*.txt
 verify_output.txt
+
+# ============================================================================
+# Scratchpad (dev exploration, pas pour prod)
+# ============================================================================
+scratch/
+scratchpad/
+
+# ============================================================================
+# Jupyter checkpoints
+# ============================================================================
+.ipynb_checkpoints/

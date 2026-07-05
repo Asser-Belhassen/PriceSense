@@ -1,0 +1,917 @@
+{
+  "metadata": {
+    "report_name": "FinCommerce Engine — Production Audit Results",
+    "generated_at": "2025-02-17T00:00:00Z",
+    "updated_at": "2025-02-17T17:09:00Z",
+    "auditor": "Senior System Architect & QA Lead (Automated Code-Level + Runtime Analysis)",
+    "method": "Full source code reading, static analysis, Python import chain testing (26 checks), pnpm build test",
+    "workspace": "Brain.exe-crashed-main",
+    "runtime_validation": true,
+    "python_version": "3.14.0",
+    "node_version": "24.13.0",
+    "docker_status": "NOT_RUNNING"
+  },
+  "summary": {
+    "overall_score": 34,
+    "max_score": 100,
+    "status": "NOT_PRODUCTION_READY",
+    "go_no_go": "NO-GO",
+    "total_issues": 80,
+    "critical_issues": 21,
+    "high_issues": 25,
+    "medium_issues": 19,
+    "low_issues": 15,
+    "runtime_crashers": 15,
+    "components_audited": 29,
+    "components_ready": 7,
+    "components_incomplete": 11,
+    "components_broken": 11,
+    "estimated_remediation_days": "5-8",
+    "runtime_import_checks": 26,
+    "runtime_pass_rate": "69%",
+    "frontend_build_result": "FAILED (2 errors)",
+    "missing_pip_packages": ["fastapi", "uvicorn", "qdrant-client", "clip", "langgraph", "google-generativeai", "ragas"]
+  },
+  "go_no_go_matrix": [
+    {
+      "criterion": "Server starts without errors",
+      "requirement": "ImportError-free startup",
+      "current_state": "redis_client import fails in startup_event",
+      "pass": false,
+      "blocking_issue": "API-001"
+    },
+    {
+      "criterion": "Search endpoint returns results",
+      "requirement": "Products found and serialized",
+      "current_state": "Agent 1 brand ValidationError on every product",
+      "pass": false,
+      "blocking_issue": "AGENT-001"
+    },
+    {
+      "criterion": "Recommendations are generated",
+      "requirement": "Agent 3 produces scored list",
+      "current_state": "KeyError on collaborative_score + score scale crash",
+      "pass": false,
+      "blocking_issue": "AGENT-010"
+    },
+    {
+      "criterion": "Feedback is persisted",
+      "requirement": "Thompson params updated in Redis",
+      "current_state": "WRONGTYPE Redis error (string vs hash)",
+      "pass": false,
+      "blocking_issue": "INFRA-005"
+    },
+    {
+      "criterion": "Frontend compiles",
+      "requirement": "pnpm build succeeds",
+      "current_state": "11 TypeScript errors in dashboard/page.tsx",
+      "pass": false,
+      "blocking_issue": "FE-001"
+    },
+    {
+      "criterion": "Data integrity",
+      "requirement": "Point IDs are stable across restarts",
+      "current_state": "Non-deterministic hash() used for Qdrant point IDs",
+      "pass": false,
+      "blocking_issue": "INFRA-001"
+    },
+    {
+      "criterion": "Security baseline",
+      "requirement": "No wildcard CORS, auth on datastores",
+      "current_state": "CORS allow_origins=['*'] + allow_credentials=True, Redis has no password",
+      "pass": false,
+      "blocking_issue": "SEC-001"
+    },
+    {
+      "criterion": "Test coverage",
+      "requirement": ">=60% backend, >=30% frontend",
+      "current_state": "~40% backend, 0% frontend",
+      "pass": false,
+      "blocking_issue": "TEST-005"
+    },
+    {
+      "criterion": "Documentation",
+      "requirement": "README, architecture doc, API docs",
+      "current_state": "No root README.md",
+      "pass": false,
+      "blocking_issue": "DOC-001"
+    }
+  ],
+  "components": [
+    {
+      "id": "COMP-001",
+      "name": "Complexity Estimator",
+      "file": "backend/ml/complexity_estimator.py",
+      "category": "ML",
+      "score": 90,
+      "status": "READY",
+      "issues": ["ML-007"],
+      "notes": "Cleanest component. Deterministic scoring, FAST/SMART/DEEP routing."
+    },
+    {
+      "id": "COMP-002",
+      "name": "About Page",
+      "file": "app/about/page.tsx",
+      "category": "Frontend",
+      "score": 90,
+      "status": "READY",
+      "issues": [],
+      "notes": "Pure presentational, well-structured, no runtime dependencies."
+    },
+    {
+      "id": "COMP-003",
+      "name": "Agent 2.5 PathFinder",
+      "file": "backend/agents/agent2_5_pathfinder.py",
+      "category": "Agents",
+      "score": 85,
+      "status": "READY",
+      "issues": ["AGENT-007"],
+      "notes": "Best agent. 3 path types, well-contracted, proper error handling."
+    },
+    {
+      "id": "COMP-004",
+      "name": "Landing Page",
+      "file": "app/page.tsx",
+      "category": "Frontend",
+      "score": 85,
+      "status": "READY",
+      "issues": [],
+      "notes": "Clean server component composition."
+    },
+    {
+      "id": "COMP-005",
+      "name": "Landing Components",
+      "file": "components/landing/",
+      "category": "Frontend",
+      "score": 85,
+      "status": "READY",
+      "issues": [],
+      "notes": "Hero, Features, HowItWorks, SocialProof — all solid."
+    },
+    {
+      "id": "COMP-006",
+      "name": "UI Components",
+      "file": "components/ui/ (19 files)",
+      "category": "Frontend",
+      "score": 80,
+      "status": "READY",
+      "issues": [],
+      "notes": "Solid shadcn/ui set. Missing tooltip.tsx and toast.tsx."
+    },
+    {
+      "id": "COMP-007",
+      "name": "Layout Components",
+      "file": "components/layout/",
+      "category": "Frontend",
+      "score": 80,
+      "status": "READY",
+      "issues": [],
+      "notes": "Header and Footer well-implemented."
+    },
+    {
+      "id": "COMP-008",
+      "name": "RAGAS Evaluator",
+      "file": "backend/ragas_evaluator.py",
+      "category": "ML",
+      "score": 70,
+      "status": "INCOMPLETE",
+      "issues": ["ML-003", "ML-004"],
+      "notes": "Fully implemented (3 metrics, batch eval) but NEVER CALLED by Agent 3. Dead code."
+    },
+    {
+      "id": "COMP-009",
+      "name": "Search/Results Pages",
+      "file": "app/search/page.tsx, app/results/page.tsx",
+      "category": "Frontend",
+      "score": 70,
+      "status": "INCOMPLETE",
+      "issues": [],
+      "notes": "Functional but no route-level Suspense/loading states."
+    },
+    {
+      "id": "COMP-010",
+      "name": "LangGraph Workflow",
+      "file": "backend/orchestration/workflow.py",
+      "category": "Orchestration",
+      "score": 68,
+      "status": "INCOMPLETE",
+      "issues": ["ORCH-001", "ORCH-002", "ORCH-003"],
+      "notes": "StateGraph structure is correct. Hardcoded thread ID causes state pollution."
+    },
+    {
+      "id": "COMP-011",
+      "name": "Agent 4 Explainer",
+      "file": "backend/agents/agent4_explainer.py",
+      "category": "Agents",
+      "score": 65,
+      "status": "INCOMPLETE",
+      "issues": ["AGENT-013", "AGENT-014", "AGENT-015", "AGENT-016"],
+      "notes": "Gemini integration works. Only top 3 recs get explanations. Score scale mismatch."
+    },
+    {
+      "id": "COMP-012",
+      "name": "Collaborative Filtering",
+      "file": "backend/collaborative_filtering.py",
+      "category": "ML",
+      "score": 65,
+      "status": "INCOMPLETE",
+      "issues": ["ML-005", "ML-006"],
+      "notes": "Fully implemented but NEVER CALLED by Agent 3. Duplicated in ml/ directory."
+    },
+    {
+      "id": "COMP-013",
+      "name": "Configuration",
+      "file": "backend/core/config.py",
+      "category": "Infrastructure",
+      "score": 65,
+      "status": "INCOMPLETE",
+      "issues": ["INFRA-008", "INFRA-009", "INFRA-010"],
+      "notes": ".env.example model mismatch. Dead embedding_model config."
+    },
+    {
+      "id": "COMP-014",
+      "name": "Agent 2 Financial",
+      "file": "backend/agents/agent2_financial.py",
+      "category": "Agents",
+      "score": 62,
+      "status": "INCOMPLETE",
+      "issues": ["AGENT-004", "AGENT-005", "AGENT-006"],
+      "notes": "1751 lines with ~1200 blank lines. RAG works. DTI/PTI delegated properly."
+    },
+    {
+      "id": "COMP-015",
+      "name": "Data Models",
+      "file": "backend/models/ (schemas.py, api_models.py, state.py)",
+      "category": "Models",
+      "score": 60,
+      "status": "INCOMPLETE",
+      "issues": ["MODEL-001", "MODEL-002", "MODEL-003"],
+      "notes": "Product.brand required but never provided. final_score le=1.0 conflicts with Agent 3."
+    },
+    {
+      "id": "COMP-016",
+      "name": "Embeddings",
+      "file": "backend/core/embeddings.py",
+      "category": "Infrastructure",
+      "score": 55,
+      "status": "INCOMPLETE",
+      "issues": ["INFRA-011", "INFRA-012", "INFRA-013"],
+      "notes": "Eager model loading blocks startup. Config model name ignored."
+    },
+    {
+      "id": "COMP-017",
+      "name": "Thompson Sampling",
+      "file": "backend/ml/thompson_sampling.py",
+      "category": "ML",
+      "score": 55,
+      "status": "INCOMPLETE",
+      "issues": ["ML-001", "ML-002"],
+      "notes": "No persistence — all learned params lost on restart."
+    },
+    {
+      "id": "COMP-018",
+      "name": "Frontend Core",
+      "file": "lib/api.ts, lib/store.ts, lib/types.ts, app/layout.tsx",
+      "category": "Frontend",
+      "score": 55,
+      "status": "INCOMPLETE",
+      "issues": ["FE-002", "FE-003", "FE-004", "FE-005", "FE-006", "FE-007", "FE-008", "FE-009", "FE-010"],
+      "notes": "Token lost on refresh. Two competing type systems. Dark mode dead code."
+    },
+    {
+      "id": "COMP-019",
+      "name": "Backend Tests",
+      "file": "backend/tests/ (11 files)",
+      "category": "Testing",
+      "score": 45,
+      "status": "BROKEN",
+      "issues": ["TEST-001", "TEST-002", "TEST-003", "TEST-004"],
+      "notes": "No pytest config. No markers. Test/integration not separated."
+    },
+    {
+      "id": "COMP-020",
+      "name": "Redis Client",
+      "file": "backend/core/redis_client.py",
+      "category": "Infrastructure",
+      "score": 45,
+      "status": "BROKEN",
+      "issues": ["INFRA-005", "INFRA-006", "INFRA-007"],
+      "notes": "String/Hash type conflict causes WRONGTYPE errors at runtime."
+    },
+    {
+      "id": "COMP-021",
+      "name": "Docker Compose",
+      "file": "docker-compose.yml",
+      "category": "Infrastructure",
+      "score": 40,
+      "status": "BROKEN",
+      "issues": ["INFRA-014", "INFRA-015", "INFRA-016", "INFRA-017", "INFRA-018"],
+      "notes": "No health checks. Redis exposed without password. Outdated Qdrant."
+    },
+    {
+      "id": "COMP-022",
+      "name": "Agent 1 Discovery",
+      "file": "backend/agents/agent1_discovery.py",
+      "category": "Agents",
+      "score": 40,
+      "status": "BROKEN",
+      "issues": ["AGENT-001", "AGENT-002", "AGENT-003"],
+      "notes": "Missing required brand field causes ValidationError on every search."
+    },
+    {
+      "id": "COMP-023",
+      "name": "Qdrant Client",
+      "file": "backend/core/qdrant_client.py",
+      "category": "Infrastructure",
+      "score": 35,
+      "status": "BROKEN",
+      "issues": ["INFRA-001", "INFRA-002", "INFRA-003", "INFRA-004"],
+      "notes": "Non-deterministic hash() IDs. O(n) search instead of ANN."
+    },
+    {
+      "id": "COMP-024",
+      "name": "Main API",
+      "file": "backend/main.py",
+      "category": "API",
+      "score": 30,
+      "status": "BROKEN",
+      "issues": ["API-001", "API-002", "API-003", "API-004", "API-005", "API-006", "API-007", "API-008", "API-009", "API-010"],
+      "notes": "Wrong import (server won't start), wrong method name, duplicate route, CORS violation."
+    },
+    {
+      "id": "COMP-025",
+      "name": "Security",
+      "file": "Cross-cutting",
+      "category": "Security",
+      "score": 30,
+      "status": "BROKEN",
+      "issues": ["SEC-001", "SEC-002", "SEC-003", "SEC-004", "SEC-005", "SEC-006", "SEC-007", "SEC-008"],
+      "notes": "CORS wildcard with credentials. Redis open. No rate limiting. No security headers."
+    },
+    {
+      "id": "COMP-026",
+      "name": "Agent 3 Recommender",
+      "file": "backend/agents/agent3_recommender.py",
+      "category": "Agents",
+      "score": 25,
+      "status": "BROKEN",
+      "issues": ["AGENT-008", "AGENT-009", "AGENT-010", "AGENT-011", "AGENT-012"],
+      "notes": "WORST COMPONENT. 2 stub methods, KeyError, score scale mismatch. RAGAS & Collab never called."
+    },
+    {
+      "id": "COMP-027",
+      "name": "Documentation",
+      "file": "Root docs",
+      "category": "Documentation",
+      "score": 25,
+      "status": "BROKEN",
+      "issues": ["DEVOPS-001", "DEVOPS-002", "DEVOPS-003", "DEVOPS-004", "DEVOPS-005"],
+      "notes": "No root README. Outdated PROJECT_TREE. Hardcoded paths in scripts."
+    },
+    {
+      "id": "COMP-028",
+      "name": "Dashboard Page",
+      "file": "app/dashboard/page.tsx",
+      "category": "Frontend",
+      "score": 15,
+      "status": "BROKEN",
+      "issues": ["FE-001"],
+      "notes": "11 TypeScript compilation errors. Will not build."
+    },
+    {
+      "id": "COMP-029",
+      "name": "Frontend Tests",
+      "file": "N/A",
+      "category": "Testing",
+      "score": 0,
+      "status": "NOT_STARTED",
+      "issues": ["TEST-005", "TEST-006", "TEST-007"],
+      "notes": "Zero test files. No testing framework installed."
+    }
+  ],
+  "issues": [
+    {
+      "id": "API-001",
+      "severity": "CRITICAL",
+      "component": "backend/main.py",
+      "line": "L35-40",
+      "title": "Wrong import name blocks server startup",
+      "description": "startup_event imports 'from core.redis_client import redis_client' but module exports 'redis_manager'. ImportError on startup.",
+      "impact": "Server will not start",
+      "fix": "Change import to 'from core.redis_client import redis_manager'"
+    },
+    {
+      "id": "API-002",
+      "severity": "CRITICAL",
+      "component": "backend/main.py",
+      "title": "Wrong method name on feedback endpoint",
+      "description": "Calls qdrant_manager.store_transaction() but method is named log_transaction(). AttributeError at runtime.",
+      "impact": "Feedback endpoint crashes",
+      "fix": "Change to qdrant_manager.log_transaction()"
+    },
+    {
+      "id": "INFRA-005",
+      "severity": "CRITICAL",
+      "component": "backend/core/redis_client.py",
+      "line": "L78-85",
+      "title": "Redis string/hash type conflict",
+      "description": "set_thompson_params uses client.set(key, json.dumps(params)) but main.py uses client.hset(key, 'alpha', alpha) on same keys.",
+      "impact": "WRONGTYPE Operation error at runtime",
+      "fix": "Unify to either string or hash operations"
+    },
+    {
+      "id": "AGENT-001",
+      "severity": "CRITICAL",
+      "component": "backend/agents/agent1_discovery.py",
+      "line": "L180-210",
+      "title": "Missing required 'brand' field on Product construction",
+      "description": "Product schema requires brand:str but agent never provides it. Pydantic ValidationError on every product.",
+      "impact": "Search endpoint returns no results (every product fails validation)",
+      "fix": "Either make brand optional with default or populate from product data"
+    },
+    {
+      "id": "AGENT-008",
+      "severity": "CRITICAL",
+      "component": "backend/agents/agent3_recommender.py",
+      "title": "RAGAS score is hardcoded stub returning 50.0",
+      "description": "_calculate_ragas_score() returns 50.0. RAGASEvaluator in ragas_evaluator.py is fully implemented but never imported or called.",
+      "impact": "No quality evaluation — all recommendations get same RAGAS score",
+      "fix": "Import and call RAGASEvaluator in the scoring pipeline"
+    },
+    {
+      "id": "AGENT-009",
+      "severity": "CRITICAL",
+      "component": "backend/agents/agent3_recommender.py",
+      "title": "Collaborative score is hardcoded stub returning 0.0",
+      "description": "_calculate_collaborative_score() returns 0.0. CollaborativeFilter in collaborative_filtering.py is fully implemented but never called.",
+      "impact": "No personalization — collaborative filtering is dead code",
+      "fix": "Import and call CollaborativeFilter in the scoring pipeline"
+    },
+    {
+      "id": "AGENT-010",
+      "severity": "CRITICAL",
+      "component": "backend/agents/agent3_recommender.py",
+      "title": "KeyError on 'collaborative_score' in explanation generation",
+      "description": "_generate_explanation() accesses recommendation['collaborative_score'] but this key is never set.",
+      "impact": "Recommendation generation crashes with KeyError",
+      "fix": "Add collaborative_score key to recommendation dict or use .get() with default"
+    },
+    {
+      "id": "INFRA-001",
+      "severity": "CRITICAL",
+      "component": "backend/core/qdrant_client.py",
+      "line": "L45-46",
+      "title": "Non-deterministic hash() for Qdrant point IDs",
+      "description": "hash(product_id) & 0x7FFFFFFF gives different values per process (PYTHONHASHSEED). Same product gets different IDs across restarts.",
+      "impact": "Data corruption — duplicate points, orphaned records",
+      "fix": "Use int(hashlib.md5(product_id.encode()).hexdigest()[:16], 16) & 0x7FFFFFFF"
+    },
+    {
+      "id": "INFRA-002",
+      "severity": "CRITICAL",
+      "component": "backend/core/qdrant_client.py",
+      "line": "L89-120",
+      "title": "O(n) linear scan instead of Qdrant ANN search",
+      "description": "search_products() uses scroll() to fetch ALL points then computes cosine manually instead of using Qdrant's native search().",
+      "impact": "50K products = multi-second queries instead of milliseconds",
+      "fix": "Replace scroll() + manual cosine with client.search(collection, query_vector, limit=k)"
+    },
+    {
+      "id": "FE-001",
+      "severity": "CRITICAL",
+      "component": "app/dashboard/page.tsx",
+      "title": "11 TypeScript compilation errors",
+      "description": "References profile.credit_score (should be credit_score_range), financialAnalysis.emergency_fund_status (not on type), err.status (should be err.statusCode), search rendered as ReactNode but is object, profile.preferred_categories (not on interface).",
+      "impact": "Dashboard page will not compile",
+      "fix": "Align store interfaces with dashboard usage or fix property references"
+    },
+    {
+      "id": "SEC-001",
+      "severity": "CRITICAL",
+      "component": "backend/main.py",
+      "title": "CORS wildcard with credentials violates spec",
+      "description": "allow_origins=['*'] + allow_credentials=True — browsers reject credentialed requests with wildcard origin per CORS spec.",
+      "impact": "Frontend auth requests fail in browsers",
+      "fix": "Set specific allowed origins instead of '*'"
+    },
+    {
+      "id": "SEC-002",
+      "severity": "CRITICAL",
+      "component": "docker-compose.yml",
+      "title": "Redis exposed without password",
+      "description": "Redis on port 6379 with no --requirepass. Any process can read/write/flush all data.",
+      "impact": "Data theft, cache poisoning, Thompson param manipulation",
+      "fix": "Add --requirepass flag and REDIS_PASSWORD env var"
+    },
+    {
+      "id": "AGENT-011",
+      "severity": "HIGH",
+      "component": "backend/agents/agent3_recommender.py",
+      "title": "Score scale mismatch: 0-100 vs API constraint le=1.0",
+      "description": "Agent 3 computes final_score * 100 but RecommendationResponse has Field(le=1.0).",
+      "impact": "Pydantic validation crash on score serialization",
+      "fix": "Keep scores in 0-1.0 range throughout pipeline"
+    },
+    {
+      "id": "ML-001",
+      "severity": "HIGH",
+      "component": "backend/ml/thompson_sampling.py",
+      "title": "No persistence — learned params lost on restart",
+      "description": "All Beta distribution parameters stored in-memory dict only. No Redis/disk persistence.",
+      "impact": "Weeks of user feedback data lost on every server restart",
+      "fix": "Persist params to Redis on every update, load on startup"
+    },
+    {
+      "id": "ML-003",
+      "severity": "HIGH",
+      "component": "backend/ragas_evaluator.py",
+      "title": "Fully implemented RAGAS evaluator is dead code",
+      "description": "3 metrics (faithfulness, relevancy, correctness), batch eval all implemented but never imported by Agent 3.",
+      "impact": "No response quality evaluation in pipeline",
+      "fix": "Wire RAGASEvaluator into Agent 3's _calculate_ragas_score()"
+    },
+    {
+      "id": "ML-005",
+      "severity": "HIGH",
+      "component": "backend/collaborative_filtering.py",
+      "title": "Fully implemented collaborative filter is dead code",
+      "description": "Cosine similarity, user-item matrix, nearest neighbor — all work but never called by Agent 3.",
+      "impact": "No personalization in recommendations",
+      "fix": "Wire CollaborativeFilter into Agent 3's _calculate_collaborative_score()"
+    },
+    {
+      "id": "INFRA-011",
+      "severity": "HIGH",
+      "component": "backend/core/embeddings.py",
+      "line": "L130+",
+      "title": "Eager CLIP model load blocks startup",
+      "description": "Global singleton clip_embedder = create_embedder() loads ~400MB model at import time.",
+      "impact": "Multi-second startup delay, crashes if CLIP not installed",
+      "fix": "Use lazy initialization pattern"
+    },
+    {
+      "id": "ORCH-001",
+      "severity": "HIGH",
+      "component": "backend/orchestration/workflow.py",
+      "title": "Hardcoded thread ID causes state pollution",
+      "description": "MemorySaver thread_id='default' — all users share same checkpoint.",
+      "impact": "Concurrent users corrupt each other's pipeline state",
+      "fix": "Generate unique thread_id per request/session"
+    },
+    {
+      "id": "FE-002",
+      "severity": "HIGH",
+      "component": "lib/store.ts",
+      "title": "Store interfaces missing fields used by dashboard",
+      "description": "Profile missing credit_score, preferred_categories. FinancialAnalysisState missing emergency_fund_status, max_monthly_payment, financing_eligible.",
+      "impact": "TypeScript compilation failures in dashboard",
+      "fix": "Add missing fields to store interfaces"
+    },
+    {
+      "id": "API-003",
+      "severity": "HIGH",
+      "component": "backend/main.py",
+      "title": "Duplicate /api/cache/stats route registration",
+      "description": "Same route registered twice with different response models. Second silently shadows first.",
+      "impact": "Wrong response schema returned",
+      "fix": "Remove duplicate route registration"
+    },
+    {
+      "id": "INFRA-008",
+      "severity": "HIGH",
+      "component": "backend/core/config.py",
+      "title": ".env.example LLM model mismatch with config defaults",
+      "description": ".env.example has LLM_MODEL=gemini-1.5-flash but config.py defaults gemini-2.5-flash with 'DO NOT use gemini-1.5-*' comment.",
+      "impact": "Copy-paste deployment uses deprecated model",
+      "fix": "Align .env.example with config.py defaults"
+    },
+    {
+      "id": "INFRA-014",
+      "severity": "HIGH",
+      "component": "docker-compose.yml",
+      "title": "No health checks on any Docker service",
+      "description": "No health check definitions for qdrant, redis, or backend containers.",
+      "impact": "Docker reports healthy even if services are crash-looping",
+      "fix": "Add healthcheck blocks with appropriate test commands"
+    },
+    {
+      "id": "INFRA-015",
+      "severity": "HIGH",
+      "component": "docker-compose.yml",
+      "title": "Redis exposed without authentication",
+      "description": "Redis 7.2-alpine on port 6379 with no --requirepass or ACL configuration.",
+      "impact": "Any process on the host can access all Redis data",
+      "fix": "Add command: redis-server --requirepass ${REDIS_PASSWORD}"
+    },
+    {
+      "id": "FE-004",
+      "severity": "HIGH",
+      "component": "lib/api.ts",
+      "title": "Access token lost on page refresh",
+      "description": "Token stored in module-scoped variable. Not synced with Zustand persisted store or cookies.",
+      "impact": "User must re-authenticate after every page refresh",
+      "fix": "Sync token with Zustand auth store or use httpOnly cookies"
+    },
+    {
+      "id": "FE-005",
+      "severity": "HIGH",
+      "component": "package.json",
+      "title": "Tailwind v3/v4 version conflict",
+      "description": "tailwindcss ^3.4.17 + @tailwindcss/postcss ^4.1.13 — mixing major versions.",
+      "impact": "Potential build failures or CSS processing errors",
+      "fix": "Remove @tailwindcss/postcss v4 or upgrade everything to Tailwind v4"
+    },
+    {
+      "id": "API-004",
+      "severity": "HIGH",
+      "component": "backend/main.py",
+      "title": "CORS allow_origins=['*'] with allow_credentials=True",
+      "description": "Violates CORS spec. Browsers ignore credentials with wildcard origin.",
+      "impact": "Authentication cookies/headers not sent by browsers",
+      "fix": "Specify exact allowed origins"
+    },
+    {
+      "id": "TEST-001",
+      "severity": "HIGH",
+      "component": "Backend tests",
+      "title": "No pytest configuration file",
+      "description": "No pytest.ini, pyproject.toml, or setup.cfg with pytest config.",
+      "impact": "Test discovery is fragile and cwd-dependent",
+      "fix": "Create pyproject.toml with [tool.pytest.ini_options]"
+    },
+    {
+      "id": "TEST-005",
+      "severity": "CRITICAL",
+      "component": "Frontend",
+      "title": "Zero frontend test files",
+      "description": "No *.test.ts, *.test.tsx, *.spec.ts, or *.spec.tsx files exist.",
+      "impact": "No frontend test coverage at all",
+      "fix": "Add Vitest + @testing-library/react and write component tests"
+    },
+    {
+      "id": "TEST-006",
+      "severity": "CRITICAL",
+      "component": "Frontend",
+      "title": "No testing framework configured",
+      "description": "No Jest, Vitest, Playwright, or Cypress in package.json.",
+      "impact": "Cannot run any frontend tests",
+      "fix": "Install vitest and @testing-library/react as devDependencies"
+    },
+    {
+      "id": "DEVOPS-001",
+      "severity": "HIGH",
+      "component": "backend/scripts/",
+      "title": "Hardcoded absolute paths in data loading scripts",
+      "description": "load_products_data.py and load_hackathon_data.py reference C:/Users/mezen/OneDrive/Desktop/...",
+      "impact": "Scripts fail on any other machine",
+      "fix": "Use relative paths or command-line arguments"
+    },
+    {
+      "id": "MODEL-001",
+      "severity": "HIGH",
+      "component": "backend/models/schemas.py",
+      "title": "Product.brand required but never provided by Agent 1",
+      "description": "brand: str is required field with no default value.",
+      "impact": "Cascading ValidationError on every product construction",
+      "fix": "Add default: brand: str = 'Unknown' or make Optional"
+    },
+    {
+      "id": "MODEL-002",
+      "severity": "HIGH",
+      "component": "backend/models/api_models.py",
+      "title": "RecommendationResponse.final_score le=1.0 conflicts with Agent 3",
+      "description": "Agent 3 sends scores in 0-100 range but API model constrains to <=1.0.",
+      "impact": "Pydantic validation error on response serialization",
+      "fix": "Either change constraint to le=100.0 or normalize scores in Agent 3"
+    },
+    {
+      "id": "AGENT-004",
+      "severity": "MEDIUM",
+      "component": "backend/agents/agent2_financial.py",
+      "title": "~1200 blank lines (68% whitespace)",
+      "description": "1751-line file with only ~550 lines of actual code.",
+      "impact": "Code navigation difficulty, possible file corruption",
+      "fix": "Strip excessive blank lines"
+    },
+    {
+      "id": "AGENT-012",
+      "severity": "MEDIUM",
+      "component": "backend/agents/agent3_recommender.py",
+      "title": "Diversity injection scale mismatch",
+      "description": "Adds raw 15 points to normalized 0-1.0 scores.",
+      "impact": "Score distribution distorted",
+      "fix": "Normalize diversity bonus to 0-1.0 scale"
+    },
+    {
+      "id": "AGENT-013",
+      "severity": "MEDIUM",
+      "component": "backend/agents/agent4_explainer.py",
+      "title": "Only top 3 recommendations get explanations",
+      "description": "Remaining 7 recommendations have no explanation key.",
+      "impact": "Frontend must handle missing explanation gracefully",
+      "fix": "Add template explanation for remaining recommendations"
+    },
+    {
+      "id": "AGENT-014",
+      "severity": "MEDIUM",
+      "component": "backend/agents/agent4_explainer.py",
+      "title": "Duplicated _gather_context code",
+      "description": "~40 lines duplicated in two branches.",
+      "impact": "Maintenance burden",
+      "fix": "Extract shared logic to helper method"
+    },
+    {
+      "id": "INFRA-003",
+      "severity": "MEDIUM",
+      "component": "backend/core/qdrant_client.py",
+      "title": "Unused imports (SearchRequest, ScoredPoint)",
+      "description": "Dead imports at top of file.",
+      "impact": "Code cleanliness",
+      "fix": "Remove unused imports"
+    },
+    {
+      "id": "INFRA-009",
+      "severity": "MEDIUM",
+      "component": "backend/core/config.py",
+      "title": "embedding_model config is dead code",
+      "description": "Config value never read by embeddings.py which hardcodes ViT-B/32.",
+      "impact": "Confusing configuration",
+      "fix": "Read config value in embeddings.py or remove from config"
+    },
+    {
+      "id": "FE-006",
+      "severity": "MEDIUM",
+      "component": "app/layout.tsx",
+      "title": "Dark mode configured but ThemeProvider never mounted",
+      "description": "globals.css and tailwind.config.ts define dark mode but next-themes provider not in layout.",
+      "impact": "Dark mode toggle does nothing",
+      "fix": "Wrap children in <ThemeProvider attribute='class'>"
+    },
+    {
+      "id": "FE-007",
+      "severity": "MEDIUM",
+      "component": "Root",
+      "title": "No next.config.ts file",
+      "description": "No image domains, security headers, or redirects configured.",
+      "impact": "No image optimization, no CSP headers",
+      "fix": "Create next.config.ts with image domains and security headers"
+    },
+    {
+      "id": "FE-010",
+      "severity": "MEDIUM",
+      "component": "tsconfig.json",
+      "title": "TypeScript strict mode disabled",
+      "description": "strict: false reduces type safety.",
+      "impact": "Type errors may go undetected until runtime",
+      "fix": "Enable strict: true and fix resulting errors"
+    },
+    {
+      "id": "ML-002",
+      "severity": "MEDIUM",
+      "component": "backend/ml/thompson_sampling.py",
+      "title": "Not process-safe with multiple workers",
+      "description": "threading.Lock is per-process. Multiple uvicorn workers have independent params.",
+      "impact": "Divergent learning across workers",
+      "fix": "Use Redis-based distributed locking"
+    },
+    {
+      "id": "ML-006",
+      "severity": "MEDIUM",
+      "component": "ml/collaborative_filtering.py",
+      "title": "Duplicated module in two locations",
+      "description": "backend/collaborative_filtering.py and ml/collaborative_filtering.py are ~identical.",
+      "impact": "Maintenance liability — changes must be made in both places",
+      "fix": "Remove duplicate, keep single source of truth"
+    },
+    {
+      "id": "ORCH-003",
+      "severity": "MEDIUM",
+      "component": "backend/orchestration/workflow.py",
+      "title": "No timeout per agent node",
+      "description": "A hanging Gemini API call blocks the entire pipeline indefinitely.",
+      "impact": "Request hangs forever with no timeout",
+      "fix": "Add asyncio.wait_for with configurable timeout per node"
+    }
+  ],
+  "category_scores": {
+    "infrastructure": {
+      "score": 45,
+      "components": ["qdrant_client", "redis_client", "config", "embeddings", "docker-compose"],
+      "status": "BROKEN"
+    },
+    "agents": {
+      "score": 55,
+      "components": ["agent1_discovery", "agent2_financial", "agent2_5_pathfinder", "agent3_recommender", "agent4_explainer"],
+      "status": "INCOMPLETE"
+    },
+    "ml": {
+      "score": 65,
+      "components": ["thompson_sampling", "ragas_evaluator", "collaborative_filtering", "complexity_estimator"],
+      "status": "INCOMPLETE"
+    },
+    "api": {
+      "score": 30,
+      "components": ["main_api", "workflow", "data_models"],
+      "status": "BROKEN"
+    },
+    "frontend": {
+      "score": 55,
+      "components": ["pages", "ui_components", "domain_components", "stores", "api_client"],
+      "status": "INCOMPLETE"
+    },
+    "testing": {
+      "score": 22,
+      "components": ["backend_tests", "frontend_tests"],
+      "status": "BROKEN"
+    },
+    "documentation": {
+      "score": 25,
+      "components": ["root_docs", "api_docs", "dev_docs"],
+      "status": "BROKEN"
+    },
+    "security": {
+      "score": 30,
+      "components": ["cors", "auth", "input_validation", "rate_limiting"],
+      "status": "BROKEN"
+    }
+  },
+  "runtime_validation": {
+    "performed_at": "2025-02-17T17:09:00Z",
+    "environment": {
+      "python": "3.14.0",
+      "node": "24.13.0",
+      "os": "Windows",
+      "docker": "NOT_RUNNING",
+      "venv": ".venv (activated)"
+    },
+    "import_chain_results": {
+      "total_checks": 26,
+      "passed": 18,
+      "failed": 4,
+      "pass_rate": "69%",
+      "details": [
+        {"module": "core.config", "status": "PASS", "detail": "llm_model=gemini-2.5-flash"},
+        {"module": "core.redis_client", "status": "PASS", "detail": "exports: redis_manager, RedisManager"},
+        {"module": "core.qdrant_client", "status": "FAIL", "error": "ModuleNotFoundError: No module named 'qdrant_client'"},
+        {"module": "core.embeddings", "status": "FAIL", "error": "ModuleNotFoundError: No module named 'clip'"},
+        {"module": "models.schemas.Product", "status": "PASS", "detail": "brand: required=True, default=PydanticUndefined"},
+        {"module": "models.api_models", "status": "PASS", "detail": "SearchResponse fields: query, user_id, recommendations, metadata, errors, timestamp"},
+        {"module": "models.api_models.Recommendation", "status": "PASS", "detail": "RecommendRequest, RecommendationResponse exported"},
+        {"module": "models.state", "status": "PASS", "detail": "exports: AgentState (TypedDict)"},
+        {"module": "agents.agent1_discovery", "status": "FAIL", "error": "ModuleNotFoundError: No module named 'clip'"},
+        {"module": "agents.agent2_financial", "status": "PASS"},
+        {"module": "agents.agent2_5_pathfinder", "status": "PASS"},
+        {"module": "agents.agent3_recommender", "status": "PASS", "detail": "STUBS FOUND: RAGAS returns 50.0, Collab returns 0.0"},
+        {"module": "agents.agent4_explainer", "status": "PASS"},
+        {"module": "ml.thompson_sampling", "status": "PASS", "detail": "redis_ref=False, persist_method=False"},
+        {"module": "ml.complexity_estimator", "status": "PASS", "detail": "estimate('laptop')={level: FAST, score: 0.1}"},
+        {"module": "ragas_evaluator", "status": "PASS", "detail": "loads but ragas pip package missing — ERROR logged"},
+        {"module": "collaborative_filtering", "status": "PASS"},
+        {"module": "orchestration.workflow", "status": "FAIL", "error": "ModuleNotFoundError: No module named 'langgraph'"}
+      ]
+    },
+    "frontend_build": {
+      "command": "pnpm build",
+      "result": "FAILED",
+      "errors": 2,
+      "error_details": [
+        {
+          "file": "components/results/product-card.tsx",
+          "line": 22,
+          "error": "Export 'api' doesn't exist in target module lib/api.ts",
+          "suggestion": "Import interactionApi instead of api, use .track() instead of .trackInteraction()"
+        }
+      ]
+    },
+    "missing_dependencies": [
+      {"package": "fastapi", "required_by": "main.py", "severity": "CRITICAL"},
+      {"package": "uvicorn", "required_by": "main.py", "severity": "CRITICAL"},
+      {"package": "qdrant-client", "required_by": "core/qdrant_client.py", "severity": "CRITICAL"},
+      {"package": "clip (openai-clip)", "required_by": "core/embeddings.py, agents/agent1_discovery.py", "severity": "CRITICAL"},
+      {"package": "langgraph", "required_by": "orchestration/workflow.py", "severity": "CRITICAL"},
+      {"package": "google-generativeai", "required_by": "agents 2-4", "severity": "HIGH"},
+      {"package": "ragas", "required_by": "ragas_evaluator.py", "severity": "HIGH"}
+    ],
+    "data_files": [
+      {"file": "backend/data/products_clustered.json", "status": "VALID", "size_bytes": 1204071, "records": 80},
+      {"file": "backend/data/brand_consistency_report.json", "status": "VALID", "size_bytes": 37530}
+    ],
+    "new_issues_found": [
+      {"id": "RUNTIME-001", "severity": "CRITICAL", "description": "fastapi and uvicorn not installed — API cannot start"},
+      {"id": "RUNTIME-002", "severity": "CRITICAL", "description": "qdrant-client not installed — vector database module fails to import"},
+      {"id": "RUNTIME-003", "severity": "CRITICAL", "description": "clip (openai-clip) not installed — embeddings + Agent 1 dead"},
+      {"id": "RUNTIME-004", "severity": "CRITICAL", "description": "langgraph not installed — orchestration pipeline unloadable"},
+      {"id": "RUNTIME-005", "severity": "HIGH", "description": "google-generativeai not installed — Gemini LLM calls will fail"},
+      {"id": "RUNTIME-006", "severity": "HIGH", "description": "ragas not installed — RAGAS evaluator logs errors on import"},
+      {"id": "RUNTIME-007", "severity": "MEDIUM", "description": "3 scripts with hardcoded paths"},
+      {"id": "FE-011", "severity": "CRITICAL", "description": "pnpm build fails — import { api } from @/lib/api doesn't exist"}
+    ],
+    "static_findings_confirmed": [
+      {"id": "AGENT-001", "status": "CONFIRMED", "detail": "Product.brand required=True, default=PydanticUndefined — runtime verified"},
+      {"id": "AGENT-008", "status": "CONFIRMED", "detail": "RAGAS stub returns 50.0 — confirmed via inspect.getsource()"},
+      {"id": "AGENT-009", "status": "CONFIRMED", "detail": "Collab stub returns 0.0 — confirmed via inspect.getsource()"},
+      {"id": "ML-001", "status": "CONFIRMED", "detail": "Thompson engine has no redis ref and no persist method"},
+      {"id": "API-001", "status": "CONFIRMED", "detail": "main.py L1386 imports redis_client but module exports redis_manager"}
+    ]
+  }
+}

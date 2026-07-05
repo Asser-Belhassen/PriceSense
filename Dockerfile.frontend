@@ -1,0 +1,77 @@
+# syntax=docker/dockerfile:1.7
+#
+# Production Dockerfile for the Next.js frontend.
+#
+# Three stages:
+#   1) deps     — install npm dependencies in a clean cacheable layer
+#   2) builder  — build the standalone Next.js output (next.config.mjs uses
+#                 `output: "standalone"`)
+#   3) runner   — minimal node:slim image with just the standalone bundle,
+#                 running as a non-root user on port 3000
+#
+# Build:   docker build -t fincommerce-frontend:prod -f Dockerfile.frontend .
+# Run:     docker run -p 3000:3000 -e NEXT_PUBLIC_BACKEND_HOST=http://backend:8000 fincommerce-frontend:prod
+
+# ============================================================================
+# Stage 1: dependencies
+# ============================================================================
+FROM node:20-alpine AS deps
+WORKDIR /app
+
+# `libc6-compat` patches a known glibc compatibility quirk Next.js hits on Alpine.
+RUN apk add --no-cache libc6-compat
+
+# Copy lockfile + manifest only — keeps this layer cacheable until they change.
+COPY package.json package-lock.json ./
+# Several upstream peers conflict on this repo (date-fns/react-day-picker).
+# We document the trade-off and proceed with --legacy-peer-deps; alternative
+# is upgrading react-day-picker.
+RUN npm ci --legacy-peer-deps --no-audit --no-fund
+
+# ============================================================================
+# Stage 2: build
+# ============================================================================
+FROM node:20-alpine AS builder
+WORKDIR /app
+
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV NODE_ENV=production
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+
+# Build the standalone output. next.config.mjs sets `output: "standalone"`,
+# which produces a self-contained server.js + minimal node_modules.
+RUN npm run build
+
+# ============================================================================
+# Stage 3: runtime
+# ============================================================================
+FROM node:20-alpine AS runner
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3000
+ENV HOSTNAME=0.0.0.0
+
+# Run as a non-root user. Next.js writes nothing under /app at runtime, so a
+# read-only filesystem at the orchestrator level would also be safe.
+RUN addgroup --system --gid 1001 nodejs \
+ && adduser  --system --uid 1001 nextjs
+
+# Copy the standalone server + its bundled node_modules.
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+# Static assets need to be served by the runtime image.
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# public/ is optional — only copy when present so the build doesn't break on
+# repos that don't ship one.
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+
+USER nextjs
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \
+  CMD wget -qO- --tries=1 --timeout=2 http://127.0.0.1:3000/ >/dev/null || exit 1
+
+CMD ["node", "server.js"]

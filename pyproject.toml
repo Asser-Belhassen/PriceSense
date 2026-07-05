@@ -1,0 +1,30 @@
+[tool.pytest.ini_options]
+minversion = "7.0"
+# Only collect from canonical test directories. backend/scripts/ contains
+# ad-hoc verification scripts that call exit(0) at module level and would
+# crash pytest collection if walked.
+testpaths = ["backend/tests"]
+python_files = ["test_*.py", "*_test.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+norecursedirs = [
+    "backend/scripts",
+    "backend/__pycache__",
+    ".venv",
+    "node_modules",
+    ".next",
+]
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--tb=short",
+]
+markers = [
+    "unit: fast, in-process tests with no external services",
+    "integration: tests that hit Qdrant, Redis, or other live services",
+    "e2e: full pipeline tests that exercise the FastAPI app end-to-end",
+    "slow: tests that take more than a few seconds",
+]
+# backend/ modules use top-level relative imports (e.g. `from core.config ...`),
+# so pytest must run with backend/ on sys.path.
+pythonpath = ["backend", "."]

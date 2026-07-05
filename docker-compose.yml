@@ -1,9 +1,7 @@
-version: "3.8"
-
 services:
   # Qdrant Vector Database
   qdrant:
-    image: qdrant/qdrant:v1.7.4
+    image: qdrant/qdrant:v1.13.6
     container_name: fincommerce-qdrant
     ports:
       - "6333:6333" # HTTP API
@@ -12,7 +10,28 @@ services:
       - ./data/qdrant_storage:/qdrant/storage
     environment:
       - QDRANT__SERVICE__GRPC_PORT=6334
+    # Qdrant v1.13+ treats an empty QDRANT__SERVICE__API_KEY as "auth enabled
+    # with empty key" and 401s every request — so we opt in explicitly via
+    # `command:` only when QDRANT_API_KEY is set in the host .env. When unset,
+    # the container starts without auth (fine for local dev).
+    command: >
+      sh -c 'if [ -n "$$QDRANT_API_KEY" ]; then
+        exec ./entrypoint.sh --api-key "$$QDRANT_API_KEY";
+      else
+        exec ./entrypoint.sh;
+      fi'
+    env_file:
+      - .env
     restart: unless-stopped
+    # The official Qdrant image ships bash but neither wget nor curl, so we
+    # use bash's /dev/tcp pseudo-device to confirm the HTTP port is open.
+    # `timeout 2` keeps a stuck connection from hanging the healthcheck.
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 2 bash -c '</dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     networks:
       - fincommerce-network
 
@@ -24,10 +43,25 @@ services:
       - "6379:6379"
     volumes:
       - ./data/redis_data:/data
-    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    # Password is sourced from the host .env (REDIS_PASSWORD). When unset, Redis
+    # starts without auth — fine for local dev but unsafe for shared deployments.
+    command: >
+      sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then
+        redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru;
+      else
+        redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru;
+      fi'
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping || redis-cli ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - fincommerce-network
+
 
   # FastAPI Backend
   backend:
@@ -39,17 +73,64 @@ services:
       - "8000:8000"
     volumes:
       - ./backend:/app
+      # `pipeline/` lives at the repo root (data + ML workflow) and the
+      # sentiment router imports from it. Mounting it at /pipeline keeps
+      # the host layout intact inside the container.
+      - ./pipeline:/pipeline
+      # `data/models/` carries the trained joblib artifacts; the sentiment
+      # endpoint loads from there at request time.
       - ./data:/data
+      - model_cache:/root/.cache/huggingface
+    env_file:
+      - .env
     environment:
       - QDRANT_HOST=qdrant
       - QDRANT_PORT=6333
+      - QDRANT_API_KEY=${QDRANT_API_KEY:-}
       - REDIS_HOST=redis
       - REDIS_PORT=6379
-      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - PYTHONUNBUFFERED=1
+      # Make `pipeline` importable + tell the sentiment router where the
+      # `data/models/` artifacts live (one level up from the app dir).
+      - PYTHONPATH=/app:/
+      - REPO_ROOT=/
     depends_on:
-      - qdrant
-      - redis
+      qdrant:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    # GPU passthrough via Docker Desktop's nvidia-container runtime.
+    # If no NVIDIA GPU is present on the host, this block is silently ignored
+    # (the container starts CPU-only). Verified working on Docker Desktop
+    # WSL2 backend with NVIDIA driver installed on Windows host.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    networks:
+      - fincommerce-network
+
+  # Next.js Frontend
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: fincommerce-frontend
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next
+    environment:
+      - NEXT_PUBLIC_API_URL=/api
+    depends_on:
+      - backend
     restart: unless-stopped
     networks:
       - fincommerce-network
@@ -61,3 +142,4 @@ networks:
 volumes:
   qdrant_storage:
   redis_data:
+  model_cache:
